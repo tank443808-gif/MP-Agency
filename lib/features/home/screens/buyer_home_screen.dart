@@ -21,6 +21,7 @@ import 'package:mp_agency/features/product/services/product_service.dart';
 import 'package:mp_agency/features/notification/widgets/notification_bell.dart';
 import 'package:mp_agency/features/product/widgets/product_card.dart';
 import 'package:mp_agency/features/recommendation/services/behavior_service.dart';
+import 'package:mp_agency/features/recommendation/services/recommendation_config_service.dart';
 import 'package:mp_agency/features/recommendation/services/recommendation_service.dart';
 import 'package:mp_agency/features/recommendation/widgets/recommendation_section.dart';
 
@@ -61,6 +62,7 @@ class _BuyerHomeScreenState extends State<BuyerHomeScreen> {
   void initState() {
     super.initState();
     LocationService.instance.location.addListener(_onLocationChanged);
+    RecommendationConfigService.instance.config.addListener(_onConfigChanged);
     _loadLocation();
     _ticker = Timer.periodic(
       const Duration(seconds: 30),
@@ -71,10 +73,18 @@ class _BuyerHomeScreenState extends State<BuyerHomeScreen> {
   @override
   void dispose() {
     LocationService.instance.location.removeListener(_onLocationChanged);
+    RecommendationConfigService.instance.config.removeListener(
+      _onConfigChanged,
+    );
     _ticker.cancel();
     _searchLog?.cancel();
     _searchController.dispose();
     super.dispose();
+  }
+
+  /// 추천 가중치 설정(Firestore)이 바뀌면 추천을 다시 계산
+  void _onConfigChanged() {
+    if (mounted) setState(() {});
   }
 
   /// 다른 화면(지역 선택 등)에서 위치가 바뀌면 따라 바꿈
@@ -304,6 +314,9 @@ class _BuyerHomeScreenState extends State<BuyerHomeScreen> {
                       widget.user.nickname,
                   items: picks,
                   hasHistory: profile.hasHistory,
+                  focus: RecommendationService.instance
+                      .weightsFor(widget.user.uid)
+                      .top,
                   onTap: (r) =>
                       _openDetail(r.product, fromRecommendation: true),
                 ),

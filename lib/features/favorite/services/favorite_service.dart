@@ -4,6 +4,8 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 
 import 'package:mp_agency/core/data/app_data.dart';
+import 'package:mp_agency/features/recommendation/services/behavior_service.dart';
+import 'package:mp_agency/features/store/services/store_service.dart';
 
 /// 찜한 매장 (favorites 컬렉션, 문서 ID = "회원ID_매장ID")
 ///
@@ -83,6 +85,15 @@ class FavoriteService {
     final now = !set.remove(storeId);
     if (now) set.add(storeId);
     _changes.add(null);
+    final store = StoreService.instance.findById(storeId);
+    if (now && store != null) {
+      BehaviorService.instance.recordFavoriteStore(
+        userId: userId,
+        category: store.category,
+        latitude: store.latitude,
+        longitude: store.longitude,
+      );
+    }
     AppData.write('찜', () {
       final doc = _col.doc('${userId}_$storeId');
       return now

@@ -1,8 +1,12 @@
 import 'dart:math';
 
 import 'package:mp_agency/core/utils/formatters.dart';
+import 'package:mp_agency/features/location/services/location_service.dart';
 import 'package:mp_agency/features/product/models/product.dart';
+import 'package:mp_agency/features/recommendation/models/recommendation_weights.dart';
 import 'package:mp_agency/features/recommendation/services/behavior_service.dart';
+import 'package:mp_agency/features/recommendation/services/recommendation_config_service.dart';
+import 'package:mp_agency/features/recommendation/services/weight_tuner.dart';
 
 /// 추천 결과 1건
 class Recommendation {
@@ -10,6 +14,8 @@ class Recommendation {
     required this.product,
     required this.score,
     required this.reason,
+    required this.topFactor,
+    this.contributions = const {},
   });
 
   final Product product;
@@ -19,6 +25,12 @@ class Recommendation {
 
   /// 추천 이유 (기능명세 AI-004)
   final String reason;
+
+  /// 추천 이유가 된 요소 (가중치 × 요소 점수가 가장 큰 것)
+  final RecFactor topFactor;
+
+  /// 요소별 기여도 (가중치 × 요소 점수, 합 = [score])
+  final Map<RecFactor, double> contributions;
 }
 
 /// 사용자 취향 요약 (기능명세 AI-001)
@@ -46,21 +58,22 @@ class TasteProfile {
   }
 }
 
-/// 개인 맞춤 음식 추천 (기능명세 AI-001~004)
+/// 개인 맞춤 음식 추천 (기능명세 AI-001~005)
 ///
 /// 머신러닝 모델 대신, 사용자 행동 기록으로 취향을 계산하고
 /// 선호 카테고리·가격대·할인율·마감 시간·거리를 섞은 점수로 정렬합니다.
-/// 추천을 누르거나 예약·수령하면 그 기록이 다시 반영돼 추천이 바뀝니다 (AI-005).
+///
+/// 가중치는 Firestore 설정(app_config/ai_recommendation_weights, 없으면 기본값)에서
+/// 시작해, 내가 실제로 보고·찜하고·예약하고·받은 상품의 특징으로 보정됩니다 ([WeightTuner]).
 class RecommendationService {
   RecommendationService._();
   static final instance = RecommendationService._();
 
-  /// 점수 가중치 (합 1.0)
-  static const _wCategory = 0.35;
-  static const _wPrice = 0.2;
-  static const _wDiscount = 0.2;
-  static const _wUrgency = 0.15;
-  static const _wDistance = 0.1;
+  /// 마감 임박 점수: 남은 시간이 이 안이면 점수가 오름
+  static const urgencyWindowMinutes = 180;
+
+  /// 거리 점수: 이 거리 안이면 점수가 오름
+  static const distanceWindowMeters = 2000;
 
   TasteProfile profileOf(String userId) {
     final events = BehaviorService.instance.of(userId);
@@ -83,6 +96,98 @@ class RecommendationService {
     );
   }
 
+  /// 이 사용자에게 지금 적용되는 가중치 (기본 설정 + 실사용 보정)
+  RecommendationWeights weightsFor(String userId) => WeightTuner.tune(
+    RecommendationConfigService.instance.current,
+    BehaviorService.instance.of(userId),
+  );
+
+  /// 상품의 요소별 점수 (0~1). 알 수 없는 요소는 null.
+  /// - 선호 음식·가격대: 행동 기록이 없으면 모름
+  /// - 거리: 위치를 모르면 모름
+  Map<RecFactor, double?> _factors(
+    TasteProfile profile,
+    Product p,
+    DateTime now,
+    int? distance,
+  ) {
+    final maxCat = profile.categoryWeights.values.fold<int>(0, max);
+    final avg = profile.averagePrice;
+    final mins = p.remaining(now).inMinutes.clamp(0, urgencyWindowMinutes);
+    return {
+      RecFactor.category: maxCat == 0
+          ? null
+          : (profile.categoryWeights[p.category] ?? 0) / maxCat,
+      RecFactor.price: avg == null
+          ? null
+          : (1 - (p.discountPrice - avg).abs() / max(avg, 1)).clamp(0.0, 1.0),
+      RecFactor.discount: (p.discountRate / 100).clamp(0.0, 1.0),
+      RecFactor.urgency: 1 - mins / urgencyWindowMinutes,
+      RecFactor.distance: distance == null
+          ? null
+          : 1 - distance.clamp(0, distanceWindowMeters) / distanceWindowMeters,
+    };
+  }
+
+  /// 행동 기록에 함께 저장할 요소 점수 (알 수 있는 것만)
+  Map<RecFactor, double> featuresFor({
+    required String userId,
+    required Product product,
+    required DateTime now,
+    int? distanceMeters,
+  }) {
+    final f = _factors(
+      profileOf(userId),
+      product,
+      now,
+      distanceMeters ?? _distanceFromHere(product),
+    );
+    return {
+      for (final e in f.entries)
+        if (e.value != null) e.key: e.value!,
+    };
+  }
+
+  /// 매장 찜할 때 저장할 요소 점수: 그 매장이 선호 음식 가게인지, 가까운지
+  /// (특정 상품이 아니라서 할인율·마감·가격대는 모름)
+  Map<RecFactor, double> storeFeaturesFor({
+    required String userId,
+    required ProductCategory category,
+    required double latitude,
+    required double longitude,
+  }) {
+    final profile = profileOf(userId);
+    final maxCat = profile.categoryWeights.values.fold<int>(0, max);
+    final loc = LocationService.instance.location.value;
+    final d = loc == null || loc.isFallback
+        ? null
+        : LocationService.instance.distanceMeters(
+            loc.latitude,
+            loc.longitude,
+            latitude,
+            longitude,
+          );
+    return {
+      if (maxCat > 0)
+        RecFactor.category: (profile.categoryWeights[category] ?? 0) / maxCat,
+      if (d != null)
+        RecFactor.distance:
+            1 - d.clamp(0, distanceWindowMeters) / distanceWindowMeters,
+    };
+  }
+
+  /// 지금 내 위치에서 매장까지 거리 (위치를 못 찾았으면 null)
+  int? _distanceFromHere(Product p) {
+    final loc = LocationService.instance.location.value;
+    if (loc == null || loc.isFallback) return null;
+    return LocationService.instance.distanceMeters(
+      loc.latitude,
+      loc.longitude,
+      p.storeLatitude,
+      p.storeLongitude,
+    );
+  }
+
   /// 판매 중인 [products] 중에서 추천 순위대로 [limit]개
   List<Recommendation> recommend({
     required String userId,
@@ -93,46 +198,28 @@ class RecommendationService {
     int limit = 5,
   }) {
     final profile = profileOf(userId);
-    final maxCat = profile.categoryWeights.values.fold<int>(0, max);
+    final weights = weightsFor(userId);
 
     final results = <Recommendation>[];
     for (final p in products) {
       if (!p.isAvailable(now) || excludeProductIds.contains(p.id)) continue;
 
-      final parts = <String, double>{};
-
-      // 1) 선호 카테고리
-      final cat = maxCat == 0
-          ? 0.0
-          : (profile.categoryWeights[p.category] ?? 0) / maxCat;
-      parts['category'] = cat * _wCategory;
-
-      // 2) 평소 가격대와 얼마나 비슷한지
-      final avg = profile.averagePrice;
-      final price = avg == null
-          ? 0.5
-          : (1 - (p.discountPrice - avg).abs() / max(avg, 1)).clamp(0.0, 1.0);
-      parts['price'] = price * _wPrice;
-
-      // 3) 할인율
-      parts['discount'] = (p.discountRate / 100) * _wDiscount;
-
-      // 4) 마감 임박 (3시간 이내일수록 높게)
-      final mins = p.remaining(now).inMinutes.clamp(0, 180);
-      parts['urgency'] = (1 - mins / 180) * _wUrgency;
-
-      // 5) 거리 (2km 이내일수록 높게)
       final d = distanceOf?.call(p);
-      parts['distance'] = d == null
-          ? 0.5 * _wDistance
-          : (1 - d.clamp(0, 2000) / 2000) * _wDistance;
-
+      final factors = _factors(profile, p, now, d);
+      // 모르는 요소는 기존처럼 0 (선호 음식) 또는 중간값 0.5 (가격대·거리)
+      final parts = <RecFactor, double>{
+        for (final f in RecFactor.values)
+          f: weights[f] * (factors[f] ?? (f == RecFactor.category ? 0.0 : 0.5)),
+      };
       final score = parts.values.fold<double>(0, (a, b) => a + b);
+      final top = _topFactor(parts, factors);
       results.add(
         Recommendation(
           product: p,
           score: score,
-          reason: _reason(p, parts, profile, d),
+          reason: _reason(top, p, profile, d, now),
+          topFactor: top,
+          contributions: parts,
         ),
       );
     }
@@ -140,32 +227,35 @@ class RecommendationService {
     return results.take(limit).toList();
   }
 
-  /// 점수에 가장 크게 기여한 요소로 추천 이유 만들기
+  /// 기여도(가중치 × 요소 점수)가 가장 큰 요소.
+  /// 값을 몰라서 중간값으로 채운 요소는 이유로 쓰지 않음.
+  RecFactor _topFactor(
+    Map<RecFactor, double> parts,
+    Map<RecFactor, double?> factors,
+  ) {
+    final known = parts.entries.where((e) => factors[e.key] != null);
+    return known.reduce((a, b) => a.value >= b.value ? a : b).key;
+  }
+
   String _reason(
+    RecFactor top,
     Product p,
-    Map<String, double> parts,
     TasteProfile profile,
     int? distance,
+    DateTime now,
   ) {
-    final candidates = Map<String, double>.from(parts);
-    if (!profile.hasHistory) {
-      candidates.remove('category');
-      candidates.remove('price');
-    }
-    final top = candidates.entries.reduce((a, b) => a.value >= b.value ? a : b);
-    switch (top.key) {
-      case 'category':
+    switch (top) {
+      case RecFactor.category:
         return '자주 찾는 ${p.category.label}';
-      case 'price':
+      case RecFactor.price:
         return '평소 가격대 ${formatWon(profile.averagePrice ?? p.discountPrice)} 근처';
-      case 'urgency':
-        return '곧 마감 · ${formatRemaining(p.remaining(DateTime.now()))}';
-      case 'distance':
+      case RecFactor.urgency:
+        return '곧 마감 · ${formatRemaining(p.remaining(now))}';
+      case RecFactor.distance:
         return distance == null
             ? '가까운 매장'
             : '가까워요 · ${formatDistance(distance)}';
-      case 'discount':
-      default:
+      case RecFactor.discount:
         return '${p.discountRate}% 할인 중';
     }
   }

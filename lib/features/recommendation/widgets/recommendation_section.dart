@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:mp_agency/core/theme/app_theme.dart';
 import 'package:mp_agency/core/utils/formatters.dart';
 import 'package:mp_agency/features/product/widgets/product_card.dart';
+import 'package:mp_agency/features/recommendation/models/recommendation_weights.dart';
+import 'package:mp_agency/features/recommendation/widgets/ai_badge.dart';
 import 'package:mp_agency/features/recommendation/services/recommendation_service.dart';
 
 /// 홈 "○○님을 위한 추천" 가로 목록 (기능명세 AI-002 개인화 추천, AI-004 추천 이유)
@@ -13,6 +15,7 @@ class RecommendationSection extends StatelessWidget {
     required this.items,
     required this.hasHistory,
     required this.onTap,
+    this.focus,
   });
 
   final String nickname;
@@ -22,6 +25,9 @@ class RecommendationSection extends StatelessWidget {
   final bool hasHistory;
   final ValueChanged<Recommendation> onTap;
 
+  /// 지금 가장 크게 반영 중인 요소 (보정된 가중치 기준)
+  final RecFactor? focus;
+
   @override
   Widget build(BuildContext context) {
     if (items.isEmpty) return const SizedBox.shrink();
@@ -30,20 +36,25 @@ class RecommendationSection extends StatelessWidget {
       children: [
         Row(
           children: [
-            const Icon(
-              Icons.auto_awesome_rounded,
-              color: AppColors.orange,
-              size: 20,
+            const AiBadge(),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text(
+                '$nickname님 맞춤 음식',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppFonts.display(size: 20),
+              ),
             ),
-            const SizedBox(width: 6),
-            Text('$nickname님을 위한 추천', style: AppFonts.display(size: 20)),
           ],
         ),
         const SizedBox(height: 2),
         Text(
-          hasHistory
-              ? '자주 보는 음식·가격대·마감 시간·거리를 분석했어요'
-              : '할인율·마감 시간·거리로 골랐어요. 둘러볼수록 더 잘 맞춰요!',
+          !hasHistory
+              ? 'AI가 할인율·마감 시간·거리로 골랐어요. 둘러볼수록 더 잘 맞춰요!'
+              : focus == null
+              ? 'AI가 자주 보는 음식·가격대·마감 시간·거리를 분석했어요'
+              : 'AI가 내 반응을 분석해 ${focus!.labelWithObject} 가장 중요하게 봤어요',
           style: const TextStyle(fontSize: 12, color: AppColors.subText),
         ),
         const SizedBox(height: 10),
@@ -87,7 +98,16 @@ class _RecommendCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                ProductThumbnail(product: p, size: 130, showBadge: true),
+                Stack(
+                  children: [
+                    ProductThumbnail(product: p, size: 130, showBadge: true),
+                    const Positioned(
+                      top: 6,
+                      right: 6,
+                      child: AiBadge(label: 'AI', small: true),
+                    ),
+                  ],
+                ),
                 const SizedBox(height: 8),
                 Container(
                   padding: const EdgeInsets.symmetric(

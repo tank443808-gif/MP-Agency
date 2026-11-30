@@ -95,7 +95,14 @@ service cloud.firestore {
       allow update: if false;
     }
 
-    // ⑨ 행동 기록 (AI 추천): 본인 기록만
+    // 앱 설정 (AI 추천 가중치 등): 로그인하면 읽기만. 변경은 Firebase 콘솔(관리자)에서.
+    match /app_config/{docId} {
+      allow read: if signedIn();
+      allow write: if false;
+    }
+
+    // ⑨ 행동 기록 (AI 추천): 본인 기록만. 수정·삭제 불가라
+    //    같은 ID(pickup_예약ID)로 두 번 쓰면 거절돼 수령 기록이 중복되지 않음
     match /user_behavior_events/{eventId} {
       allow read: if signedIn() && resource.data.userId == request.auth.uid;
       allow create: if signedIn()

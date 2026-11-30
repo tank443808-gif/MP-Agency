@@ -59,7 +59,7 @@ class _NearbyScreenState extends State<NearbyScreen> {
   String? _selectedStoreId;
   bool _mapReady = false;
 
-  /// true: 추천 순 (선호 음식 우선), false: 가까운 순
+  /// true: AI 추천 순 (선호 음식 우선), false: 가까운 순
   bool _byRecommend = false;
   DateTime _now = DateTime.now();
 
@@ -370,23 +370,23 @@ class _NearbyScreenState extends State<NearbyScreen> {
               else ...[
                 Row(
                   children: [
-                    Flexible(
-                      child: Text(
-                        '지금 픽업 가능한 매장',
+                    // 제목+개수가 남는 자리를 모두 쓰고, 정말 좁을 때만 말줄임
+                    Expanded(
+                      child: Text.rich(
+                        TextSpan(
+                          children: [
+                            const TextSpan(text: '픽업 가능 매장 '),
+                            TextSpan(
+                              text: '${spots.length}',
+                              style: const TextStyle(color: AppColors.orange),
+                            ),
+                          ],
+                        ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: AppFonts.display(size: 18),
                       ),
                     ),
-                    const SizedBox(width: 6),
-                    Text(
-                      '${spots.length}',
-                      style: AppFonts.display(
-                        size: 18,
-                        color: AppColors.orange,
-                      ),
-                    ),
-                    const Spacer(),
                     _SortToggle(
                       byRecommend: _byRecommend,
                       onChanged: (v) => setState(() => _byRecommend = v),
@@ -708,7 +708,7 @@ class _StoreTile extends StatelessWidget {
                             borderRadius: BorderRadius.circular(8),
                           ),
                           child: Text(
-                            '✨ ${spot.reason}',
+                            '✨ AI 추천 · ${spot.reason}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
@@ -765,7 +765,7 @@ class _SortToggle extends StatelessWidget {
       children: [
         item('가까운 순', false),
         const Text('|', style: TextStyle(color: AppColors.border)),
-        item('추천 순', true),
+        item('AI 추천 순', true),
       ],
     );
   }

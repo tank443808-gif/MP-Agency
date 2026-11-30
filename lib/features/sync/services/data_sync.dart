@@ -7,6 +7,7 @@ import 'package:mp_agency/features/favorite/services/favorite_service.dart';
 import 'package:mp_agency/features/notification/services/notification_service.dart';
 import 'package:mp_agency/features/product/services/product_service.dart';
 import 'package:mp_agency/features/recommendation/services/behavior_service.dart';
+import 'package:mp_agency/features/recommendation/services/recommendation_config_service.dart';
 import 'package:mp_agency/features/reservation/services/reservation_service.dart';
 import 'package:mp_agency/features/store/services/store_service.dart';
 
@@ -39,6 +40,7 @@ class DataSync {
       NotificationService.instance.bindRemote(user.uid),
       FavoriteService.instance.bindRemote(user.uid),
       BehaviorService.instance.bindRemote(user.uid),
+      RecommendationConfigService.instance.bindRemote(),
     ]);
     ReservationService.instance.checkDeadlines();
   }
@@ -52,6 +54,7 @@ class DataSync {
     NotificationService.instance.unbind();
     FavoriteService.instance.unbind();
     BehaviorService.instance.unbind();
+    RecommendationConfigService.instance.unbind();
     _uid = null;
     _ready = null;
   }

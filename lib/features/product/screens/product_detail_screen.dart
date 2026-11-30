@@ -52,6 +52,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
       userId: widget.userId,
       type: BehaviorType.viewProduct,
       product: _p,
+      distanceMeters: widget.distanceMeters,
     );
     _ticker = Timer.periodic(
       const Duration(seconds: 30),

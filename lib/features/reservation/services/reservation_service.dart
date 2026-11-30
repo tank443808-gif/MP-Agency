@@ -87,6 +87,7 @@ class ReservationService {
                       ),
                     ),
                   );
+                if (field == 'userId') _recordPickups(into.values);
                 _changes.add(null);
                 if (!ready.isCompleted) ready.complete();
               },
@@ -435,11 +436,11 @@ class ReservationService {
     );
     _replace(done);
 
-    BehaviorService.instance.record(
-      userId: r.userId,
-      type: BehaviorType.pickup,
-      product: r.product,
-    );
+    // 행동 기록은 본인만 쓸 수 있어서(보안 규칙), Firestore 모드에서 사장님이 확인한
+    // 수령은 손님 기기가 예약 변경을 받을 때 기록함 ([_recordPickups])
+    if (!AppData.useFirestore || r.userId == _uid) {
+      _recordPickup(done);
+    }
     NotificationService.instance.send(
       userId: r.userId,
       type: NotificationType.pickedUp,
@@ -451,6 +452,33 @@ class ReservationService {
     );
     _changes.add(null);
     return done;
+  }
+
+  /// 수령 완료 행동 기록 (추천 보정에서 가장 강한 신호, 예약당 한 번)
+  void _recordPickup(Reservation r) {
+    if (BehaviorService.instance.hasPickup(r.id)) return;
+    BehaviorService.instance.record(
+      userId: r.userId,
+      type: BehaviorType.pickup,
+      product: r.product,
+      reservationId: r.id,
+      // 마감 임박 점수 등은 받은 그 시각 기준으로
+      at: r.pickedUpAt,
+    );
+  }
+
+  /// 내 예약 중 수령 완료인데 아직 기록이 없는 것 기록
+  void _recordPickups(Iterable<Reservation> mine) {
+    for (final r in mine) {
+      // 오래된 수령은 그때 상황(남은 시간 등)을 알 수 없어서 하루 이내 것만
+      final at = r.pickedUpAt;
+      if (r.status == ReservationStatus.pickedUp &&
+          r.userId == _uid &&
+          at != null &&
+          DateTime.now().difference(at) < const Duration(days: 1)) {
+        _recordPickup(r);
+      }
+    }
   }
 
   Reservation _activeOrThrow(String id) {
