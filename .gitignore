@@ -49,3 +49,6 @@ app.*.map.json
 
 # Claude Code 로컬 설정
 .claude/
+
+# Firebase CLI 배포 캐시
+.firebase/
