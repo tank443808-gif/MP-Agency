@@ -1,7 +1,6 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 
+import 'package:mp_agency/core/utils/app_clock.dart';
 import 'package:mp_agency/core/theme/app_theme.dart';
 import 'package:mp_agency/core/utils/formatters.dart';
 import 'package:mp_agency/features/product/models/product.dart';
@@ -13,6 +12,8 @@ import 'package:mp_agency/features/store/screens/store_screen.dart';
 import 'package:mp_agency/features/reservation/screens/reservation_complete_screen.dart';
 import 'package:mp_agency/features/reservation/services/reservation_service.dart';
 import 'package:mp_agency/features/reservation/widgets/reserve_confirm_sheet.dart';
+import 'package:mp_agency/features/product/widgets/product_image.dart';
+import 'package:mp_agency/features/product/widgets/food_placeholder.dart';
 
 /// 상품 상세: 사진 · 가격 · 마감까지 남은 시간 · 픽업 장소 · 수량 · 예약 버튼
 class ProductDetailScreen extends StatefulWidget {
@@ -40,10 +41,11 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
 
   /// 예약 처리 중 (버튼 중복 클릭 방지)
   bool _reserving = false;
-  DateTime _now = DateTime.now();
-  late final Timer _ticker;
+  DateTime _now = AppClock.instance.value;
 
   Product get _p => widget.product;
+
+  void _onTick() => setState(() => _now = AppClock.instance.value);
 
   @override
   void initState() {
@@ -54,15 +56,12 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
       product: _p,
       distanceMeters: widget.distanceMeters,
     );
-    _ticker = Timer.periodic(
-      const Duration(seconds: 30),
-      (_) => setState(() => _now = DateTime.now()),
-    );
+    AppClock.instance.addListener(_onTick);
   }
 
   @override
   void dispose() {
-    _ticker.cancel();
+    AppClock.instance.removeListener(_onTick);
     super.dispose();
   }
 
@@ -201,20 +200,7 @@ class _HeroImage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = product;
-    final placeholder = Container(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            p.category.color,
-            Color.lerp(p.category.color, Colors.white, 0.6)!,
-          ],
-        ),
-      ),
-      alignment: Alignment.center,
-      child: Text(p.displayEmoji, style: const TextStyle(fontSize: 110)),
-    );
+    final placeholder = FoodPlaceholder(product: p, emojiSize: 110, fade: 0.6);
 
     return ClipRRect(
       borderRadius: BorderRadius.circular(24),
@@ -223,19 +209,7 @@ class _HeroImage extends StatelessWidget {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            p.imageBytes != null
-                ? Image.memory(
-                    p.imageBytes!,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, _, _) => placeholder,
-                  )
-                : p.imageUrl != null
-                ? Image.network(
-                    p.imageUrl!,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, _, _) => placeholder,
-                  )
-                : placeholder,
+            ProductImage(product: p, placeholder: placeholder),
             Positioned(
               left: 14,
               top: 14,

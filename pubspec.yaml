@@ -39,7 +39,6 @@ dependencies:
   firebase_auth: ^7.0.1
   geolocator: ^14.1.2
   http: ^1.6.0
-  google_fonts: ^9.0.0
   url_launcher: ^6.3.3
   flutter_map: ^8.3.2
   latlong2: ^0.10.1
@@ -66,6 +65,25 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
+
+  # 예시 음식 사진 (출처: docs/image_credits.md)
+  assets:
+    - assets/images/foods/
+
+  # 앱에 넣은 글꼴 (SIL OFL, 라이선스: assets/fonts/OFL-*.txt)
+  # 자주 쓰는 한글 2,350자·영문·기호만 남겨 줄인 파일
+  fonts:
+    - family: Jua
+      fonts:
+        - asset: assets/fonts/Jua-Regular.ttf
+    - family: GowunDodum
+      fonts:
+        - asset: assets/fonts/GowunDodum-Regular.ttf
+    - family: NotoSansKRFallback
+      fonts:
+        - asset: assets/fonts/NotoSansKR-Fallback-Regular.ttf
+        - asset: assets/fonts/NotoSansKR-Fallback-Bold.ttf
+          weight: 700
 
   # To add assets to your application, add an assets section, like this:
   # assets:

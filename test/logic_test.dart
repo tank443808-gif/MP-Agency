@@ -8,6 +8,7 @@ import 'package:mp_agency/features/home/widgets/quick_filter_chips.dart';
 import 'package:mp_agency/features/mypage/models/damukeum_stats.dart';
 import 'package:mp_agency/features/notification/models/app_notification.dart';
 import 'package:mp_agency/features/notification/services/notification_service.dart';
+import 'package:mp_agency/features/product/data/sample_photos.dart';
 import 'package:mp_agency/features/product/models/product.dart';
 import 'package:mp_agency/features/product/services/product_service.dart';
 import 'package:mp_agency/features/reservation/models/reservation.dart';
@@ -217,6 +218,23 @@ void main() {
       expect(after.storeLongitude, 127.2);
       expect(after.storeAddress, '새 주소 1층');
       expect(StoreService.instance.findById(store.id)!.latitude, 37.5);
+    });
+  });
+
+  group('예시 상품 사진', () {
+    test('예시 상품 10개 모두 사장님 사진(imageBytes)으로 등록되고 크기 제한 이내', () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      await SamplePhotos.preload();
+      final samples = ProductService.instance.sampleProducts(
+        DateTime.now(),
+        includeEnded: true,
+      );
+      expect(samples, hasLength(SamplePhotos.files.length));
+      for (final p in samples) {
+        expect(p.imageBytes, isNotNull, reason: p.name);
+        // 사장님 사진과 같은 제한 (700KB)
+        expect(p.imageBytes!.length, lessThan(700 * 1024), reason: p.name);
+      }
     });
   });
 

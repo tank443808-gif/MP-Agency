@@ -113,8 +113,6 @@ class Product {
   /// 판매자가 올린 사진 (서버 저장소 연결 전까지 앱 메모리에 보관)
   final Uint8List? imageBytes;
 
-  bool get hasPhoto => imageBytes != null || imageUrl != null;
-
   /// 사진이 없을 때 보여줄 음식 그림 (없으면 카테고리 그림)
   final String? emoji;
 

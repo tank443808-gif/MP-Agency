@@ -63,7 +63,11 @@ service cloud.firestore {
               .hasOnly(['stockQuantity', 'status', 'updatedAt'])
             && request.resource.data.stockQuantity >= 0)
       );
-      allow delete: if false;
+      // 삭제는 "주인 없는 예시 매장의, 판매가 끝난 예시 상품"만 (쌓인 시연 데이터 정리)
+      allow delete: if signedIn()
+        && resource.data.get('isSample', false) == true
+        && storeOwner(resource.data.storeId) == null
+        && resource.data.saleEndAt < request.time;
     }
 
     // ④⑤ 예약 (예약 상품 정보 포함): 예약한 손님과 매장 주인만

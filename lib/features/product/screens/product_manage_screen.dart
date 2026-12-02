@@ -1,7 +1,6 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 
+import 'package:mp_agency/core/utils/app_clock.dart';
 import 'package:mp_agency/core/theme/app_theme.dart';
 import 'package:mp_agency/core/utils/formatters.dart';
 import 'package:mp_agency/features/product/models/product.dart';
@@ -23,21 +22,19 @@ class ProductManageScreen extends StatefulWidget {
 class _ProductManageScreenState extends State<ProductManageScreen> {
   late final Stream<List<Product>> _stream = ProductService.instance
       .watchByStore(widget.store.id);
-  DateTime _now = DateTime.now();
-  late final Timer _ticker;
+  DateTime _now = AppClock.instance.value;
+
+  void _onTick() => setState(() => _now = AppClock.instance.value);
 
   @override
   void initState() {
     super.initState();
-    _ticker = Timer.periodic(
-      const Duration(seconds: 30),
-      (_) => setState(() => _now = DateTime.now()),
-    );
+    AppClock.instance.addListener(_onTick);
   }
 
   @override
   void dispose() {
-    _ticker.cancel();
+    AppClock.instance.removeListener(_onTick);
     super.dispose();
   }
 

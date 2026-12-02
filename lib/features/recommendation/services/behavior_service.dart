@@ -114,6 +114,10 @@ class BehaviorService {
   static final instance = BehaviorService._();
 
   final _events = <BehaviorEvent>[];
+
+  /// 기록이 바뀔 때마다 1씩 오름 (추천 계산 결과를 다시 쓸 수 있는지 판단용)
+  int get version => _version;
+  int _version = 0;
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _sub;
 
   CollectionReference<Map<String, dynamic>> get _col =>
@@ -130,6 +134,7 @@ class BehaviorService {
             _events
               ..clear()
               ..addAll(snap.docs.map((d) => BehaviorEvent.fromMap(d.data())));
+            _version++;
             if (!ready.isCompleted) ready.complete();
           },
           onError: (Object e) {
@@ -144,6 +149,7 @@ class BehaviorService {
     _sub?.cancel();
     _sub = null;
     _events.clear();
+    _version++;
   }
 
   List<BehaviorEvent> of(String userId) =>
@@ -191,6 +197,7 @@ class BehaviorService {
       });
     } else {
       _events.add(event);
+      _version++;
     }
   }
 
@@ -218,6 +225,7 @@ class BehaviorService {
       AppData.write('행동 기록', () => _col.add(event.toMap()));
     } else {
       _events.add(event);
+      _version++;
     }
   }
 
@@ -228,5 +236,8 @@ class BehaviorService {
 
   /// 테스트에서 기록을 직접 넣을 때
   @visibleForTesting
-  void debugAdd(BehaviorEvent e) => _events.add(e);
+  void debugAdd(BehaviorEvent e) {
+    _events.add(e);
+    _version++;
+  }
 }

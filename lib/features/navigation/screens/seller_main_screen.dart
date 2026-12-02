@@ -1,7 +1,6 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 
+import 'package:mp_agency/core/utils/app_clock.dart';
 import 'package:mp_agency/core/theme/app_theme.dart';
 import 'package:mp_agency/features/auth/models/app_user.dart';
 import 'package:mp_agency/features/mypage/services/profile_service.dart';
@@ -42,8 +41,8 @@ class _SellerMainScreenState extends State<SellerMainScreen> {
   /// 로그인한 판매자의 매장 (없으면 회원가입 때 입력한 매장명으로 만듦)
   late final String _storeId = StoreService.instance.storeOf(widget.user).id;
 
-  /// 1분마다 픽업 마감 확인 (노쇼 처리·알림)
-  late final Timer _deadlineTimer;
+  /// 공용 시계가 울릴 때마다(30초) 픽업 마감 확인 (노쇼 처리·알림)
+  void _checkDeadlines() => ReservationService.instance.checkDeadlines();
 
   @override
   void initState() {
@@ -52,16 +51,13 @@ class _SellerMainScreenState extends State<SellerMainScreen> {
     SellerTab.current.addListener(_onTabRequested);
     ProfileService.instance.start(widget.user);
     ReservationService.instance.checkDeadlines();
-    _deadlineTimer = Timer.periodic(
-      const Duration(minutes: 1),
-      (_) => ReservationService.instance.checkDeadlines(),
-    );
+    AppClock.instance.addListener(_checkDeadlines);
   }
 
   @override
   void dispose() {
     SellerTab.current.removeListener(_onTabRequested);
-    _deadlineTimer.cancel();
+    AppClock.instance.removeListener(_checkDeadlines);
     super.dispose();
   }
 

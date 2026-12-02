@@ -1,7 +1,6 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 
+import 'package:mp_agency/core/utils/app_clock.dart';
 import 'package:mp_agency/core/theme/app_theme.dart';
 import 'package:mp_agency/features/auth/models/app_user.dart';
 import 'package:mp_agency/features/home/screens/buyer_home_screen.dart';
@@ -36,25 +35,22 @@ class BuyerMainScreen extends StatefulWidget {
 class _BuyerMainScreenState extends State<BuyerMainScreen> {
   int _index = BuyerTab.home;
 
-  /// 1분마다 픽업 마감 확인 (30분 전 알림, 노쇼 처리)
-  late final Timer _deadlineTimer;
+  /// 공용 시계가 울릴 때마다(30초) 픽업 마감 확인 (노쇼 처리·알림)
+  void _checkDeadlines() => ReservationService.instance.checkDeadlines();
 
   @override
   void initState() {
     super.initState();
     ProfileService.instance.start(widget.user);
     ReservationService.instance.checkDeadlines();
-    _deadlineTimer = Timer.periodic(
-      const Duration(minutes: 1),
-      (_) => ReservationService.instance.checkDeadlines(),
-    );
+    AppClock.instance.addListener(_checkDeadlines);
     BuyerTab.current.value = BuyerTab.home;
     BuyerTab.current.addListener(_onTabRequested);
   }
 
   @override
   void dispose() {
-    _deadlineTimer.cancel();
+    AppClock.instance.removeListener(_checkDeadlines);
     BuyerTab.current.removeListener(_onTabRequested);
     super.dispose();
   }

@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 /// 다먹음 브랜드 컬러 (기획서: 오렌지 + 연두 + 크림색)
 class AppColors {
@@ -33,20 +32,28 @@ class AppColors {
 ///
 /// - 로고·제목·가격: 「주아(Jua)」 — 동글동글하고 먹음직스러운 느낌
 /// - 본문: 「고운돋움(Gowun Dodum)」 — 부드럽고 읽기 편한 느낌
+///
+/// 글꼴 파일은 앱에 들어 있음 (assets/fonts, 자주 쓰는 한글 2,350자·영문·기호만 남겨 줄임).
+/// 실행 중에 인터넷에서 받지 않아 첫 화면부터 바로 이 글꼴로 보이고, 오프라인에서도 같음.
 class AppFonts {
-  /// 고운돋움·주아에 없는 글자(예: 뿍, 놨)를 대신 그려줄 글꼴
-  static final List<String> fallback = [GoogleFonts.notoSansKr().fontFamily!];
+  static const jua = 'Jua';
+  static const gowunDodum = 'GowunDodum';
+
+  /// 고운돋움·주아에 없는 글자를 대신 그려줄 글꼴 (Noto Sans KR 중 그 글자들만)
+  static const List<String> fallback = ['NotoSansKRFallback'];
 
   /// 제목·숫자용 (Jua)
   static TextStyle display({
     double size = 18,
     Color color = AppColors.text,
     double? height,
-  }) => GoogleFonts.jua(
+  }) => TextStyle(
+    fontFamily: jua,
+    fontFamilyFallback: fallback,
     fontSize: size,
     color: color,
     height: height,
-  ).copyWith(fontFamilyFallback: fallback);
+  );
 }
 
 ThemeData buildAppTheme() {
@@ -61,12 +68,14 @@ ThemeData buildAppTheme() {
   return ThemeData(
     colorScheme: scheme,
     // 본문 기본 글꼴: 고운돋움
-    fontFamily: GoogleFonts.gowunDodum().fontFamily,
+    fontFamily: AppFonts.gowunDodum,
     fontFamilyFallback: AppFonts.fallback,
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
       backgroundColor: AppColors.text,
-      contentTextStyle: GoogleFonts.gowunDodum(
+      contentTextStyle: const TextStyle(
+        fontFamily: AppFonts.gowunDodum,
+        fontFamilyFallback: AppFonts.fallback,
         fontSize: 14,
         color: Colors.white,
       ),
@@ -95,7 +104,11 @@ ThemeData buildAppTheme() {
         foregroundColor: Colors.white,
         minimumSize: const Size.fromHeight(52),
         shape: RoundedRectangleBorder(borderRadius: radius),
-        textStyle: GoogleFonts.jua(fontSize: 17),
+        textStyle: const TextStyle(
+          fontFamily: AppFonts.jua,
+          fontFamilyFallback: AppFonts.fallback,
+          fontSize: 17,
+        ),
       ),
     ),
   );

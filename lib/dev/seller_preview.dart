@@ -6,8 +6,11 @@ import 'package:flutter/material.dart';
 import 'package:mp_agency/core/theme/app_theme.dart';
 import 'package:mp_agency/features/auth/models/app_user.dart';
 import 'package:mp_agency/features/navigation/screens/seller_main_screen.dart';
+import 'package:mp_agency/features/product/data/sample_photos.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await SamplePhotos.preload();
   runApp(
     MaterialApp(
       title: '다먹음 (사장님 미리보기)',

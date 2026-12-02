@@ -1,8 +1,7 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'package:mp_agency/core/utils/app_clock.dart';
 import 'package:mp_agency/core/theme/app_theme.dart';
 import 'package:mp_agency/core/utils/formatters.dart';
 import 'package:mp_agency/features/favorite/widgets/favorite_button.dart';
@@ -28,21 +27,19 @@ class StoreScreen extends StatefulWidget {
 class _StoreScreenState extends State<StoreScreen> {
   late final Stream<List<Product>> _products = ProductService.instance
       .watchOnSale();
-  DateTime _now = DateTime.now();
-  late final Timer _ticker;
+  DateTime _now = AppClock.instance.value;
+
+  void _onTick() => setState(() => _now = AppClock.instance.value);
 
   @override
   void initState() {
     super.initState();
-    _ticker = Timer.periodic(
-      const Duration(seconds: 30),
-      (_) => setState(() => _now = DateTime.now()),
-    );
+    AppClock.instance.addListener(_onTick);
   }
 
   @override
   void dispose() {
-    _ticker.cancel();
+    AppClock.instance.removeListener(_onTick);
     super.dispose();
   }
 

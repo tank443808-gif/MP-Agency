@@ -250,6 +250,11 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
               const SizedBox(height: 18),
             ],
             const _Label('상품 사진'),
+            const Text(
+              '직접 찍은 음식 사진을 올리면 손님 목록·상세 화면에 그대로 보여요.',
+              style: TextStyle(fontSize: 12, color: AppColors.subText),
+            ),
+            const SizedBox(height: 8),
             _PhotoBox(
               photo: _photo,
               onPick: _pickPhoto,

@@ -2,15 +2,13 @@
 //
 // 실행: flutter test test/overflow_test.dart
 //
-// 실제 글꼴(주아·고운돋움·Noto Sans KR)은 테스트에서 인터넷으로 받을 수 없어서
-// 크기가 비슷한 Windows 한글 글꼴(맑은 고딕)으로 대신 그립니다.
-// 맑은 고딕이 없으면(맥 등) 기본 테스트 글꼴로 그려 정확도가 조금 떨어집니다.
+// 앱에 넣은 실제 글꼴(assets/fonts: 주아·고운돋움·Noto 대체 글꼴)을 그대로 읽어서 그립니다.
+// 테스트는 기본적으로 글꼴을 읽지 않으므로 직접 등록합니다.
 import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import 'package:mp_agency/core/theme/app_theme.dart';
 import 'package:mp_agency/features/auth/models/app_user.dart';
@@ -61,18 +59,22 @@ const _seller = AppUser(
 const _widths = [360.0, 375.0];
 
 Future<void> _loadKoreanFont() async {
-  final file = File(r'C:\Windows\Fonts\malgun.ttf');
-  if (!file.existsSync()) return;
-  final bytes = file.readAsBytesSync();
-  final families = {
-    GoogleFonts.jua().fontFamily!,
-    GoogleFonts.gowunDodum().fontFamily!,
-    GoogleFonts.notoSansKr().fontFamily!,
-    'Roboto',
+  const families = {
+    AppFonts.jua: ['assets/fonts/Jua-Regular.ttf'],
+    AppFonts.gowunDodum: ['assets/fonts/GowunDodum-Regular.ttf'],
+    'NotoSansKRFallback': [
+      'assets/fonts/NotoSansKR-Fallback-Regular.ttf',
+      'assets/fonts/NotoSansKR-Fallback-Bold.ttf',
+    ],
+    // 글꼴을 지정하지 않은 기본 위젯용
+    'Roboto': ['assets/fonts/GowunDodum-Regular.ttf'],
   };
-  for (final family in families) {
-    final loader = FontLoader(family)
-      ..addFont(Future.value(ByteData.view(bytes.buffer)));
+  for (final e in families.entries) {
+    final loader = FontLoader(e.key);
+    for (final path in e.value) {
+      final bytes = File(path).readAsBytesSync();
+      loader.addFont(Future.value(ByteData.view(bytes.buffer)));
+    }
     await loader.load();
   }
 }
@@ -115,7 +117,6 @@ Future<List<String>> _render(
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  GoogleFonts.config.allowRuntimeFetching = false;
 
   late Reservation reserved;
   late Reservation pickedUp;

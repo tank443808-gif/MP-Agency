@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import 'package:mp_agency/core/utils/app_clock.dart';
 import 'package:mp_agency/core/theme/app_theme.dart';
 import 'package:mp_agency/features/auth/models/app_user.dart';
 import 'package:mp_agency/features/home/widgets/category_menu.dart';
@@ -51,12 +52,13 @@ class _BuyerHomeScreenState extends State<BuyerHomeScreen> {
   Timer? _searchLog;
 
   /// 남은 시간 표시를 갱신하기 위한 현재 시각
-  DateTime _now = DateTime.now();
-  late final Timer _ticker;
+  DateTime _now = AppClock.instance.value;
 
   /// GPS 현재 위치 (가져오는 중이면 null)
   UserLocation? _location;
   bool _locating = false;
+
+  void _onTick() => setState(() => _now = AppClock.instance.value);
 
   @override
   void initState() {
@@ -64,10 +66,7 @@ class _BuyerHomeScreenState extends State<BuyerHomeScreen> {
     LocationService.instance.location.addListener(_onLocationChanged);
     RecommendationConfigService.instance.config.addListener(_onConfigChanged);
     _loadLocation();
-    _ticker = Timer.periodic(
-      const Duration(seconds: 30),
-      (_) => setState(() => _now = DateTime.now()),
-    );
+    AppClock.instance.addListener(_onTick);
   }
 
   @override
@@ -76,7 +75,7 @@ class _BuyerHomeScreenState extends State<BuyerHomeScreen> {
     RecommendationConfigService.instance.config.removeListener(
       _onConfigChanged,
     );
-    _ticker.cancel();
+    AppClock.instance.removeListener(_onTick);
     _searchLog?.cancel();
     _searchController.dispose();
     super.dispose();

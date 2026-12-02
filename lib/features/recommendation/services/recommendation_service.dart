@@ -75,7 +75,22 @@ class RecommendationService {
   /// 거리 점수: 이 거리 안이면 점수가 오름
   static const distanceWindowMeters = 2000;
 
+  /// 계산 결과 저장: 행동 기록·설정이 그대로면 다시 계산하지 않음
+  /// (홈은 30초마다 다시 그려지는데, 그때마다 기록 전체를 다시 훑지 않도록)
+  final _profileCache = <String, (int, TasteProfile)>{};
+  final _weightsCache =
+      <String, (int, RecommendationConfig, RecommendationWeights)>{};
+
   TasteProfile profileOf(String userId) {
+    final version = BehaviorService.instance.version;
+    final hit = _profileCache[userId];
+    if (hit != null && hit.$1 == version) return hit.$2;
+    final profile = _buildProfile(userId);
+    _profileCache[userId] = (version, profile);
+    return profile;
+  }
+
+  TasteProfile _buildProfile(String userId) {
     final events = BehaviorService.instance.of(userId);
     final weights = <ProductCategory, int>{};
     var priceSum = 0;
@@ -97,10 +112,17 @@ class RecommendationService {
   }
 
   /// 이 사용자에게 지금 적용되는 가중치 (기본 설정 + 실사용 보정)
-  RecommendationWeights weightsFor(String userId) => WeightTuner.tune(
-    RecommendationConfigService.instance.current,
-    BehaviorService.instance.of(userId),
-  );
+  RecommendationWeights weightsFor(String userId) {
+    final version = BehaviorService.instance.version;
+    final config = RecommendationConfigService.instance.current;
+    final hit = _weightsCache[userId];
+    if (hit != null && hit.$1 == version && identical(hit.$2, config)) {
+      return hit.$3;
+    }
+    final w = WeightTuner.tune(config, BehaviorService.instance.of(userId));
+    _weightsCache[userId] = (version, config, w);
+    return w;
+  }
 
   /// 상품의 요소별 점수 (0~1). 알 수 없는 요소는 null.
   /// - 선호 음식·가격대: 행동 기록이 없으면 모름

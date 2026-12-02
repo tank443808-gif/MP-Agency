@@ -34,6 +34,12 @@ class DataSync {
       StoreService.instance.bindRemote(),
       ProductService.instance.bindRemote(),
     ]);
+    // 사장님은 내 매장의 지난 상품까지 (통계·다시 등록)
+    if (user.role == UserRole.seller) {
+      await ProductService.instance.bindStore(
+        StoreService.instance.storeOf(user).id,
+      );
+    }
     await _ensureDemoData();
     await Future.wait([
       ReservationService.instance.bindRemote(user.uid),
@@ -57,6 +63,51 @@ class DataSync {
     RecommendationConfigService.instance.unbind();
     _uid = null;
     _ready = null;
+  }
+
+  /// 주인 없는 예시 매장의 끝난 예시 상품 삭제 (보안 규칙도 이 조건만 허용)
+  Future<void> _deleteEndedSamples(Set<String> unownedStoreIds) async {
+    try {
+      final col = AppData.db.collection('products');
+      final snap = await col.where('isSample', isEqualTo: true).get();
+      final now = DateTime.now();
+      var batch = AppData.db.batch();
+      var n = 0;
+      for (final d in snap.docs) {
+        final end = AppData.date(d.data()['saleEndAt']);
+        if (end == null || !end.isBefore(now)) continue;
+        if (!unownedStoreIds.contains(d.data()['storeId'])) continue;
+        batch.delete(d.reference);
+        if (++n % 400 == 0) {
+          await batch.commit();
+          batch = AppData.db.batch();
+        }
+      }
+      if (n % 400 != 0) await batch.commit();
+      if (n > 0) debugPrint('끝난 예시 상품 $n개 정리');
+    } catch (e) {
+      debugPrint('끝난 예시 상품 정리 실패: $e');
+    }
+  }
+
+  Future<void> _fillSamplePhotos(Set<String> unownedStoreIds) async {
+    final samples = {
+      for (final p in ProductService.instance.sampleProducts(DateTime.now()))
+        if (p.imageBytes != null) p.name: p.imageBytes!,
+    };
+    final batch = AppData.db.batch();
+    var writes = 0;
+    for (final p in ProductService.instance.onSale()) {
+      final photo = samples[p.name];
+      if (photo == null || p.imageBytes != null || p.imageUrl != null) continue;
+      if (!unownedStoreIds.contains(p.storeId)) continue;
+      batch.update(AppData.db.collection('products').doc(p.id), {
+        'imageBytes': Blob(photo),
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+      writes++;
+    }
+    if (writes > 0) await batch.commit();
   }
 
   /// 시연용 예시 데이터
@@ -93,6 +144,8 @@ class DataSync {
         (p) => unowned.contains(p.storeId),
       );
       if (!hasLive && unowned.isNotEmpty) {
+        // 새로 채우기 전에, 판매가 끝난 예전 예시 상품(사진 포함)을 지움
+        await _deleteEndedSamples(unowned);
         final now = DateTime.now();
         final items = ProductService.instance
             .sampleProducts(
@@ -112,6 +165,10 @@ class DataSync {
       }
 
       if (writes > 0) await batch.commit();
+
+      // 3) 사진 없이 올라가 있던 예시 상품에 사장님 음식 사진 채우기
+      //    (사진 기능 추가 전에 만든 예시 상품)
+      if (hasLive) await _fillSamplePhotos(unowned);
     } catch (e) {
       debugPrint('예시 데이터 채우기 실패: $e');
     }

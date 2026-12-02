@@ -8,6 +8,7 @@ import 'package:mp_agency/core/utils/formatters.dart';
 import 'package:mp_agency/features/favorite/services/favorite_service.dart';
 import 'package:mp_agency/features/notification/models/app_notification.dart';
 import 'package:mp_agency/features/notification/services/notification_service.dart';
+import 'package:mp_agency/features/product/data/sample_photos.dart';
 import 'package:mp_agency/features/product/models/product.dart';
 import 'package:mp_agency/features/store/models/store.dart';
 import 'package:mp_agency/features/store/services/store_service.dart';
@@ -23,7 +24,10 @@ class StockException implements Exception {
 
 /// 상품 데이터 처리 (기능명세 HOME-001 목록, SELL-003 등록, SELL-004 수정·종료)
 ///
-/// Firestore 모드: products 컬렉션을 실시간 구독해 사본을 유지 ([bindRemote]).
+/// Firestore 모드: 필요한 상품만 실시간 구독해 사본을 유지.
+/// - [bindRemote]: 판매 중이거나 막 끝난 상품 (판매 종료가 [liveWindow] 이내)
+/// - [bindStore]: 사장님 내 매장의 모든 상품 (지난 상품 통계·다시 등록용)
+/// 오래전에 끝난 남의 상품(사진 포함)은 받지 않아 로그인 때 받는 양이 늘지 않음.
 /// 메모리 모드(미리보기·테스트): 예시 상품으로 시작, 앱을 새로 켜면 초기화.
 class ProductService {
   ProductService._();
@@ -38,6 +42,15 @@ class ProductService {
   final _changes = StreamController<void>.broadcast();
   int _seq = 100;
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _sub;
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _storeSub;
+  String? _boundStoreId;
+
+  /// 구독 결과 (문서 ID → 상품). 두 구독이 겹치는 상품은 한 번만.
+  final _live = <String, Product>{};
+  final _own = <String, Product>{};
+
+  /// 판매가 끝난 뒤에도 이 시간 동안은 받아 둠 (예약 내역·노쇼 처리용)
+  static const liveWindow = Duration(hours: 24);
 
   CollectionReference<Map<String, dynamic>> get _col =>
       AppData.db.collection('products');
@@ -46,25 +59,71 @@ class ProductService {
   Future<void> bindRemote() {
     final ready = Completer<void>();
     _sub?.cancel();
-    _sub = _col.snapshots().listen(
-      (snap) {
-        _products
-          ..clear()
-          ..addAll(snap.docs.map((d) => Product.fromMap(d.id, d.data())));
-        _changes.add(null);
-        if (!ready.isCompleted) ready.complete();
-      },
-      onError: (Object e) {
-        debugPrint('products 구독 실패: $e');
-        if (!ready.isCompleted) ready.complete();
-      },
-    );
+    final since = DateTime.now().subtract(liveWindow);
+    _sub = _col
+        .where('saleEndAt', isGreaterThan: Timestamp.fromDate(since))
+        .snapshots()
+        .listen(
+          (snap) => _apply(snap, _live, ready),
+          onError: (Object e) {
+            debugPrint('products 구독 실패: $e');
+            if (!ready.isCompleted) ready.complete();
+          },
+        );
     return ready.future;
+  }
+
+  /// 사장님 내 매장 상품 전체 구독 (같은 매장이면 다시 구독하지 않음)
+  Future<void> bindStore(String storeId) {
+    if (!AppData.useFirestore || _boundStoreId == storeId) {
+      return Future.value();
+    }
+    final ready = Completer<void>();
+    _storeSub?.cancel();
+    _own.clear();
+    _boundStoreId = storeId;
+    _storeSub = _col
+        .where('storeId', isEqualTo: storeId)
+        .snapshots()
+        .listen(
+          (snap) => _apply(snap, _own, ready),
+          onError: (Object e) {
+            debugPrint('내 매장 상품 구독 실패: $e');
+            if (!ready.isCompleted) ready.complete();
+          },
+        );
+    return ready.future;
+  }
+
+  /// 바뀐 문서만 반영 (그대로인 상품은 객체·사진 바이트를 그대로 재사용)
+  void _apply(
+    QuerySnapshot<Map<String, dynamic>> snap,
+    Map<String, Product> into,
+    Completer<void> ready,
+  ) {
+    for (final c in snap.docChanges) {
+      if (c.type == DocumentChangeType.removed) {
+        into.remove(c.doc.id);
+      } else {
+        into[c.doc.id] = Product.fromMap(c.doc.id, c.doc.data()!);
+      }
+    }
+    _products
+      ..clear()
+      ..addAll({..._live, ..._own}.values);
+    _changes.add(null);
+    if (!ready.isCompleted) ready.complete();
   }
 
   void unbind() {
     _sub?.cancel();
     _sub = null;
+    _storeSub?.cancel();
+    _storeSub = null;
+    _boundStoreId = null;
+    _live.clear();
+    _own.clear();
+    _products.clear();
   }
 
   // ───────── 구매자 ─────────
@@ -344,6 +403,7 @@ class ProductService {
       String description, {
       int? initial,
       ProductStatus status = ProductStatus.onSale,
+      String? photo,
     }) {
       final store =
           StoreService.instance.findById(storeId) ??
@@ -367,6 +427,8 @@ class ProductService {
         description: description,
         createdAt: now.subtract(const Duration(hours: 3)),
         status: status,
+        // 예시 매장 사장님이 등록한 음식 사진
+        imageBytes: SamplePhotos.of(photo),
       );
     }
 
@@ -383,6 +445,7 @@ class ProductService {
         const Duration(minutes: 48),
         '오늘 아침 구운 버터 크루아상이에요. 겉은 바삭, 속은 촉촉해요. 오늘 안에 드시면 가장 맛있어요.',
         initial: 5,
+        photo: 'croissant',
       ),
       make(
         'p2',
@@ -395,6 +458,7 @@ class ProductService {
         2,
         const Duration(hours: 1, minutes: 12),
         '햄과 계란이 듬뿍 들어간 샌드위치. 유통기한이 오늘까지라 반값 이하로 내놨어요.',
+        photo: 'sandwich',
       ),
       make(
         'p3',
@@ -407,6 +471,7 @@ class ProductService {
         5,
         const Duration(hours: 2, minutes: 3),
         '든든한 참치마요 삼각김밥. 간단한 한 끼로 딱이에요.',
+        photo: 'onigiri',
       ),
       make(
         'p4',
@@ -419,6 +484,7 @@ class ProductService {
         4,
         const Duration(hours: 1, minutes: 35),
         '오늘 만든 블루베리 머핀과 아이스 아메리카노 세트예요.',
+        photo: 'muffin_coffee',
       ),
       make(
         'p5',
@@ -431,6 +497,7 @@ class ProductService {
         2,
         const Duration(minutes: 27),
         '매콤한 제육볶음에 반찬 3가지가 들어간 도시락이에요. 데워 드시면 더 맛있어요.',
+        photo: 'lunchbox',
       ),
       make(
         'p6',
@@ -444,6 +511,7 @@ class ProductService {
         const Duration(hours: 2, minutes: 40),
         '통밀 100%로 구운 담백한 식빵이에요. 토스트로 드셔도 좋아요.',
         initial: 2,
+        photo: 'wheat_bread',
       ),
       make(
         'p7',
@@ -456,6 +524,7 @@ class ProductService {
         2,
         const Duration(hours: 3, minutes: 10),
         '부드러운 말차 크림이 가득한 롤케이크 한 조각이에요.',
+        photo: 'matcha_roll',
       ),
       make(
         'p8',
@@ -468,6 +537,7 @@ class ProductService {
         3,
         const Duration(hours: 1, minutes: 50),
         '계란후라이를 올린 김치볶음밥. 전자레인지에 1분 데워 드세요.',
+        photo: 'fried_rice',
       ),
       // 판매자 통계용: 어제 끝난 상품 (메모리 모드만)
       if (includeEnded)
@@ -484,6 +554,7 @@ class ProductService {
           '어제 마감 할인했던 소금빵이에요.',
           initial: 6,
           status: ProductStatus.ended,
+          photo: 'salt_bread',
         ),
       if (includeEnded)
         make(
@@ -499,6 +570,7 @@ class ProductService {
           '어제 완판된 단팥빵이에요.',
           initial: 4,
           status: ProductStatus.ended,
+          photo: 'red_bean_bun',
         ),
     ];
   }

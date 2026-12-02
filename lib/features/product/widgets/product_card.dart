@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:mp_agency/core/theme/app_theme.dart';
 import 'package:mp_agency/core/utils/formatters.dart';
 import 'package:mp_agency/features/product/models/product.dart';
+import 'package:mp_agency/features/product/widgets/product_image.dart';
+import 'package:mp_agency/features/product/widgets/food_placeholder.dart';
 
 /// 상품 카드: 그림(+할인율 뱃지) · 남은 시간 칩 · 상품명 · 매장/거리 · 가격
 /// (홈, 내 주변 등 상품 목록에서 공용으로 사용)
@@ -180,42 +182,21 @@ class ProductThumbnail extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final placeholder = Container(
+    final placeholder = FoodPlaceholder(
+      product: product,
       width: size,
       height: size,
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            product.category.color,
-            Color.lerp(product.category.color, Colors.white, 0.55)!,
-          ],
-        ),
-      ),
-      alignment: Alignment.center,
-      child: Text(product.displayEmoji, style: TextStyle(fontSize: size * 0.5)),
+      emojiSize: size * 0.5,
     );
 
     final image = ClipRRect(
       borderRadius: BorderRadius.circular(16),
-      child: product.imageBytes != null
-          ? Image.memory(
-              product.imageBytes!,
-              width: size,
-              height: size,
-              fit: BoxFit.cover,
-              errorBuilder: (_, _, _) => placeholder,
-            )
-          : product.imageUrl != null
-          ? Image.network(
-              product.imageUrl!,
-              width: size,
-              height: size,
-              fit: BoxFit.cover,
-              errorBuilder: (_, _, _) => placeholder,
-            )
-          : placeholder,
+      child: ProductImage(
+        product: product,
+        width: size,
+        height: size,
+        placeholder: placeholder,
+      ),
     );
 
     if (!showBadge || product.discountRate <= 0) return image;

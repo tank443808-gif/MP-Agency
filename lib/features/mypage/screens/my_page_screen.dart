@@ -11,6 +11,7 @@ import 'package:mp_agency/features/mypage/services/profile_service.dart';
 import 'package:mp_agency/features/notification/screens/notification_screen.dart';
 import 'package:mp_agency/features/reservation/models/reservation.dart';
 import 'package:mp_agency/features/reservation/services/reservation_service.dart';
+import 'package:mp_agency/features/product/widgets/product_image.dart';
 
 /// 나의 다먹음 탭 (기능명세 ECO-004 개인 통계, ECO-005 지수, ECO-006 등급, MY-001)
 class MyPageScreen extends StatelessWidget {
@@ -348,7 +349,24 @@ class _HistoryRow extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
         children: [
-          Text(r.product.displayEmoji, style: const TextStyle(fontSize: 22)),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: ProductImage(
+              product: r.product,
+              width: 32,
+              height: 32,
+              placeholder: SizedBox(
+                width: 32,
+                height: 32,
+                child: Center(
+                  child: Text(
+                    r.product.displayEmoji,
+                    style: const TextStyle(fontSize: 22),
+                  ),
+                ),
+              ),
+            ),
+          ),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
