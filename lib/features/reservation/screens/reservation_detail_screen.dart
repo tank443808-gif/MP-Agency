@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import 'package:mp_agency/core/theme/app_theme.dart';
 import 'package:mp_agency/core/utils/formatters.dart';
+import 'package:mp_agency/core/utils/korean.dart';
 import 'package:mp_agency/features/reservation/models/reservation.dart';
 import 'package:mp_agency/features/reservation/screens/pickup_complete_screen.dart';
 import 'package:mp_agency/features/reservation/services/reservation_service.dart';
@@ -23,7 +24,6 @@ class ReservationDetailScreen extends StatefulWidget {
 class _ReservationDetailScreenState extends State<ReservationDetailScreen> {
   late Reservation _r = widget.reservation;
   bool _cancelling = false;
-  bool _pickingUp = false;
   StreamSubscription<Reservation?>? _sub;
 
   @override
@@ -34,8 +34,7 @@ class _ReservationDetailScreenState extends State<ReservationDetailScreen> {
       if (r == null || !mounted) return;
       final pickedUpBySeller =
           _r.status == ReservationStatus.reserved &&
-          r.status == ReservationStatus.pickedUp &&
-          !_pickingUp;
+          r.status == ReservationStatus.pickedUp;
       setState(() => _r = r);
       // 사장님이 매장에서 수령 확인 → 손님 화면도 수령 완료 창으로
       if (pickedUpBySeller) {
@@ -52,48 +51,6 @@ class _ReservationDetailScreenState extends State<ReservationDetailScreen> {
   void dispose() {
     _sub?.cancel();
     super.dispose();
-  }
-
-  Future<void> _pickup() async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: AppColors.cream,
-        title: Text('음식을 받으셨나요?', style: AppFonts.display(size: 20)),
-        content: Text(
-          '${_r.product.storeName}에서 ${_r.product.name} ${_r.quantity}개를 '
-          '받았다면 수령 완료를 눌러 주세요.',
-          style: const TextStyle(fontSize: 14, height: 1.5),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('아직이요'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('받았어요!'),
-          ),
-        ],
-      ),
-    );
-    if (ok != true || !mounted) return;
-
-    setState(() => _pickingUp = true);
-    try {
-      final done = await ReservationService.instance.markPickedUp(_r.id);
-      if (!mounted) return;
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute(
-          builder: (_) => PickupCompleteScreen(reservation: done),
-        ),
-      );
-    } on ReservationException catch (e) {
-      if (!mounted) return;
-      setState(() => _pickingUp = false);
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(e.message)));
-    }
   }
 
   Future<void> _cancel() async {
@@ -164,23 +121,41 @@ class _ReservationDetailScreenState extends State<ReservationDetailScreen> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    FilledButton.icon(
-                      onPressed: _pickingUp || _cancelling ? null : _pickup,
-                      icon: _pickingUp
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: Colors.white,
+                    // 수령 확인은 사장님이 매장에서 픽업 번호로 함 (MRSV-004).
+                    // 확인되면 이 화면이 수령 완료 화면으로 자동으로 바뀜.
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 12,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.paleGreen,
+                        borderRadius: BorderRadius.circular(AppRadius.button),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.storefront_rounded,
+                            color: AppColors.deepGreen,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              '매장에서 픽업 번호 ${withObject(_r.pickupCode)} 말하면 '
+                              '사장님이 수령 확인을 해 줘요.',
+                              style: const TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.deepGreen,
                               ),
-                            )
-                          : const Icon(Icons.check_rounded),
-                      label: const Text('음식 받았어요 · 수령 완료'),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                     const SizedBox(height: 8),
                     OutlinedButton(
-                      onPressed: _cancelling || _pickingUp ? null : _cancel,
+                      onPressed: _cancelling ? null : _cancel,
                       style: OutlinedButton.styleFrom(
                         foregroundColor: AppColors.subText,
                         minimumSize: const Size.fromHeight(46),

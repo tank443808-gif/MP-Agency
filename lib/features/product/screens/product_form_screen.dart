@@ -5,6 +5,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:mp_agency/core/theme/app_theme.dart';
 import 'package:mp_agency/core/utils/formatters.dart';
 import 'package:mp_agency/core/widgets/pill_chip.dart';
+import 'package:mp_agency/core/widgets/time_wheel_sheet.dart';
 import 'package:mp_agency/features/product/models/product.dart';
 import 'package:mp_agency/features/product/services/product_service.dart';
 import 'package:mp_agency/features/store/models/store.dart';
@@ -107,19 +108,9 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
     return ((o - d) * 100 / o).round();
   }
 
-  /// 시:분을 골라 가장 가까운 앞으로의 시각으로 돌려줌 (지난 시각이면 내일)
-  Future<DateTime?> _pickClock(DateTime initial, String help) async {
-    final picked = await showTimePicker(
-      context: context,
-      initialTime: TimeOfDay.fromDateTime(initial),
-      helpText: help,
-    );
-    if (picked == null) return null;
-    final now = DateTime.now();
-    var t = DateTime(now.year, now.month, now.day, picked.hour, picked.minute);
-    if (!t.isAfter(now)) t = t.add(const Duration(days: 1));
-    return t;
-  }
+  /// 시간 고르기 창 (빠른 버튼 + 오전/오후·시·분 휠). 지난 시각이면 내일
+  Future<DateTime?> _pickClock(DateTime initial, String title) =>
+      showTimeWheelSheet(context, title: title, initial: initial);
 
   Future<void> _pickSaleEnd() async {
     final t = await _pickClock(_saleEndAt, '판매 종료 시간');

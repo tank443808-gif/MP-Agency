@@ -4,6 +4,7 @@ import 'package:mp_agency/core/theme/app_theme.dart';
 import 'package:mp_agency/core/utils/formatters.dart';
 import 'package:mp_agency/features/navigation/screens/buyer_main_screen.dart';
 import 'package:mp_agency/features/reservation/models/reservation.dart';
+import 'package:mp_agency/features/reservation/services/reservation_service.dart';
 import 'package:mp_agency/features/reservation/widgets/reservation_ticket_card.dart';
 
 /// 예약 완료: "예약 완료! 이건 오늘 다먹음."
@@ -69,7 +70,13 @@ class ReservationCompleteScreen extends StatelessWidget {
               style: TextStyle(fontSize: 14, color: AppColors.subText),
             ),
             const SizedBox(height: 18),
-            ReservationTicketCard(reservation: r),
+            // 사장님이 수령 확인·취소하면 표의 상태도 바로 바뀌게
+            StreamBuilder<Reservation?>(
+              stream: ReservationService.instance.watchById(r.id),
+              initialData: r,
+              builder: (context, snap) =>
+                  ReservationTicketCard(reservation: snap.data ?? r),
+            ),
             const SizedBox(height: 14),
             _RescueBox(reservation: r),
             const SizedBox(height: 20),
