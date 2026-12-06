@@ -35,10 +35,10 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // ② 매장: 로그인하면 누구나 보기. 만들기·고치기는 주인만.
+    // ② 매장: 누구나 보기(로그인 전 둘러보기 포함). 만들기·고치기는 주인만.
     //    주인이 없는 예시 매장은 같은 이름으로 가입한 사장님이 맡을 수 있음.
     match /stores/{storeId} {
-      allow read: if signedIn();
+      allow read: if true;
       allow create: if signedIn()
         && (request.resource.data.ownerId == request.auth.uid
             || request.resource.data.ownerId == null);
@@ -49,10 +49,10 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // ③ 상품: 로그인하면 누구나 보기. 등록·수정은 매장 주인.
+    // ③ 상품: 누구나 보기(로그인 전 둘러보기 포함). 등록·수정은 매장 주인.
     //    손님은 예약·취소할 때 재고(stockQuantity)·판매상태(status)만 바꿀 수 있음.
     match /products/{productId} {
-      allow read: if signedIn();
+      allow read: if true;
       allow create: if signedIn()
         && canManageStore(request.resource.data.storeId)
         && request.resource.data.discountPrice >= 0
@@ -99,9 +99,9 @@ service cloud.firestore {
       allow update: if false;
     }
 
-    // 앱 설정 (AI 추천 가중치 등): 로그인하면 읽기만. 변경은 Firebase 콘솔(관리자)에서.
+    // 앱 설정 (AI 추천 가중치 등): 누구나 읽기만. 변경은 Firebase 콘솔(관리자)에서.
     match /app_config/{docId} {
-      allow read: if signedIn();
+      allow read: if true;
       allow write: if false;
     }
 

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'package:mp_agency/features/auth/widgets/login_prompt.dart';
 import 'package:mp_agency/core/utils/app_clock.dart';
 import 'package:mp_agency/core/theme/app_theme.dart';
 import 'package:mp_agency/features/auth/models/app_user.dart';
@@ -68,14 +69,30 @@ class _BuyerMainScreenState extends State<BuyerMainScreen> {
   }
 
   Widget _buildTabs(BuildContext context) {
+    final guest = widget.user.isGuest;
     final pages = [
       BuyerHomeScreen(user: widget.user),
       NearbyScreen(userId: widget.user.uid),
-      ReservationListScreen(
-        userId: widget.user.uid,
-        onBrowseFood: () => _select(BuyerTab.home),
-      ),
-      MyPageScreen(user: widget.user),
+      // 손님(로그인 전)은 내 기록이 없으니 로그인 안내
+      if (guest)
+        const GuestLoginPanel(
+          icon: Icons.receipt_long_outlined,
+          title: '예약 내역은 로그인 후 볼 수 있어요',
+          message: '로그인하면 예약한 음식과 픽업 번호를 여기서 확인해요.',
+        )
+      else
+        ReservationListScreen(
+          userId: widget.user.uid,
+          onBrowseFood: () => _select(BuyerTab.home),
+        ),
+      if (guest)
+        const GuestLoginPanel(
+          icon: Icons.eco_outlined,
+          title: '나의 다먹음을 시작해 보세요',
+          message: '로그인하면 내가 구한 음식, 아낀 금액, 다먹음 지수를 모아 볼 수 있어요.',
+        )
+      else
+        MyPageScreen(user: widget.user),
     ];
 
     return Scaffold(

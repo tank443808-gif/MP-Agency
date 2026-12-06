@@ -4,11 +4,11 @@ import 'package:mp_agency/core/theme/app_theme.dart';
 import 'package:mp_agency/features/auth/models/app_user.dart';
 import 'package:mp_agency/features/auth/screens/login_screen.dart';
 import 'package:mp_agency/features/mypage/services/profile_service.dart';
-import 'package:mp_agency/features/notification/models/app_notification.dart';
+import 'package:mp_agency/features/notification/screens/notification_settings_screen.dart';
 import 'package:mp_agency/features/notification/services/notification_service.dart';
 
 /// 프로필·설정 (기능명세 MY-001 사용자 정보 및 설정 관리)
-/// 닉네임 수정 · 알림 설정 · 회원 탈퇴
+/// 닉네임 수정 · 알림 설정으로 이동 · 회원 탈퇴
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
 
@@ -110,12 +110,7 @@ class ProfileScreen extends StatelessWidget {
         if (user == null) {
           return const Scaffold(body: Center(child: Text('로그인 정보가 없어요.')));
         }
-        final groups = user.isSeller
-            ? const [NotificationGroup.store]
-            : const [
-                NotificationGroup.reservation,
-                NotificationGroup.recommendation,
-              ];
+        final groups = NotificationSettingsScreen.groupsFor(user);
 
         return Scaffold(
           appBar: AppBar(title: const Text('프로필·설정')),
@@ -137,40 +132,31 @@ class ProfileScreen extends StatelessWidget {
                     : user.role.label,
               ),
               const SizedBox(height: 18),
-              const _Section('알림 설정'),
+              const _Section('알림'),
               StreamBuilder<Object?>(
-                // 설정이 바뀌면 다시 그리기
+                // 설정이 바뀌면 요약 다시 그리기
                 stream: NotificationService.instance.watch(user.uid),
-                builder: (context, _) => Column(
-                  children: [
-                    for (final g in groups)
-                      Container(
-                        margin: const EdgeInsets.only(bottom: 8),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: AppColors.border),
-                        ),
-                        child: SwitchListTile(
-                          value: NotificationService.instance.isOn(user.uid, g),
-                          activeThumbColor: AppColors.orange,
-                          onChanged: (v) => NotificationService.instance.setOn(
-                            user.uid,
-                            g,
-                            v,
-                          ),
-                          title: Text(
-                            g.label,
-                            style: const TextStyle(fontWeight: FontWeight.w700),
-                          ),
-                          subtitle: Text(
-                            g.description,
-                            style: const TextStyle(fontSize: 12),
-                          ),
-                        ),
+                builder: (context, _) {
+                  final on = groups
+                      .where(
+                        (g) => NotificationService.instance.isOn(user.uid, g),
+                      )
+                      .length;
+                  return _Tile(
+                    label: '알림 설정',
+                    value: on == groups.length
+                        ? '모든 알림 받는 중'
+                        : on == 0
+                        ? '모든 알림 꺼짐'
+                        : '${groups.length}개 중 $on개 받는 중',
+                    action: '설정',
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => const NotificationSettingsScreen(),
                       ),
-                  ],
-                ),
+                    ),
+                  );
+                },
               ),
               const SizedBox(height: 24),
               Center(

@@ -34,6 +34,8 @@ class DataSync {
       StoreService.instance.bindRemote(),
       ProductService.instance.bindRemote(),
     ]);
+    // 손님(로그인 전)은 매장·상품만 보면 됨. 예약·알림·찜은 로그인 후.
+    if (user.isGuest) return;
     // 사장님은 내 매장의 지난 상품까지 (통계·다시 등록)
     if (user.role == UserRole.seller) {
       await ProductService.instance.bindStore(
@@ -133,26 +135,29 @@ class DataSync {
       }
       if (storeWrites > 0) await storeBatch.commit();
 
-      // 2) 판매 중인 예시 상품이 없으면 채우기
+      // 2) 판매 중인 상품이 하나도 없는 예시 매장은 예시 상품으로 채우기
+      //    (새로 추가된 예시 매장도 다음 로그인 때 바로 채워짐)
       final batch = db.batch();
       var writes = 0;
       final unowned = {
         for (final s in StoreService.sampleStores)
           if ((stores.findById(s.id)?.ownerId) == null) s.id,
       };
-      final hasLive = ProductService.instance.onSale().any(
-        (p) => unowned.contains(p.storeId),
-      );
-      if (!hasLive && unowned.isNotEmpty) {
-        // 새로 채우기 전에, 판매가 끝난 예전 예시 상품(사진 포함)을 지움
-        await _deleteEndedSamples(unowned);
+      final liveStores = {
+        for (final p in ProductService.instance.onSale()) p.storeId,
+      };
+      final empty = unowned.difference(liveStores);
+      final hasLive = unowned.any(liveStores.contains);
+      if (empty.isNotEmpty) {
+        // 새로 채우기 전에, 그 매장들의 판매가 끝난 예전 예시 상품(사진 포함)을 지움
+        await _deleteEndedSamples(empty);
         final now = DateTime.now();
         final items = ProductService.instance
             .sampleProducts(
               now,
               idPrefix: 'sample${now.millisecondsSinceEpoch}-',
             )
-            .where((p) => unowned.contains(p.storeId));
+            .where((p) => empty.contains(p.storeId));
         for (final p in items) {
           batch.set(db.collection('products').doc(p.id), {
             ...p.toMap(),

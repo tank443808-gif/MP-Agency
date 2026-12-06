@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'package:mp_agency/core/utils/korean.dart';
 import 'package:mp_agency/core/utils/app_clock.dart';
 import 'package:mp_agency/core/theme/app_theme.dart';
 import 'package:mp_agency/core/utils/formatters.dart';
@@ -57,7 +58,7 @@ class _ProductManageScreenState extends State<ProductManageScreen> {
         backgroundColor: AppColors.cream,
         title: Text('판매를 종료할까요?', style: AppFonts.display(size: 20)),
         content: Text(
-          '${p.name}이(가) 손님 화면에서 사라져요.\n'
+          '${withSubject(p.name)} 손님 화면에서 사라져요.\n'
           '남은 ${p.stockQuantity}개는 폐기로 집계돼요.',
           style: const TextStyle(height: 1.5),
         ),

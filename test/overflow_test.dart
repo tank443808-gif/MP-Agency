@@ -4,16 +4,17 @@
 //
 // 앱에 넣은 실제 글꼴(assets/fonts: 주아·고운돋움·Noto 대체 글꼴)을 그대로 읽어서 그립니다.
 // 테스트는 기본적으로 글꼴을 읽지 않으므로 직접 등록합니다.
-import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:mp_agency/core/theme/app_theme.dart';
 import 'package:mp_agency/features/auth/models/app_user.dart';
 import 'package:mp_agency/features/auth/screens/login_screen.dart';
 import 'package:mp_agency/features/auth/screens/signup_screen.dart';
+import 'package:mp_agency/features/auth/screens/social_signup_screen.dart';
+import 'package:mp_agency/features/auth/services/auth_service.dart';
+import 'package:mp_agency/features/auth/widgets/login_prompt.dart';
 import 'package:mp_agency/features/favorite/screens/favorite_list_screen.dart';
 import 'package:mp_agency/features/favorite/services/favorite_service.dart';
 import 'package:mp_agency/features/home/screens/buyer_home_screen.dart';
@@ -22,6 +23,7 @@ import 'package:mp_agency/features/mypage/screens/profile_screen.dart';
 import 'package:mp_agency/features/mypage/services/profile_service.dart';
 import 'package:mp_agency/features/nearby/screens/nearby_screen.dart';
 import 'package:mp_agency/features/notification/screens/notification_screen.dart';
+import 'package:mp_agency/features/notification/screens/notification_settings_screen.dart';
 import 'package:mp_agency/features/product/models/product.dart';
 import 'package:mp_agency/features/product/screens/product_detail_screen.dart';
 import 'package:mp_agency/features/product/screens/product_form_screen.dart';
@@ -41,6 +43,8 @@ import 'package:mp_agency/features/store/screens/store_location_screen.dart';
 import 'package:mp_agency/features/store/screens/store_screen.dart';
 import 'package:mp_agency/features/store/services/store_service.dart';
 
+import 'helpers/fonts.dart';
+
 const _buyer = AppUser(
   uid: 'test-buyer',
   email: 'buyer@example.com',
@@ -57,27 +61,6 @@ const _seller = AppUser(
 
 /// 검사할 휴대폰 화면 너비 (작은 안드로이드 · 아이폰 미니 · 일반)
 const _widths = [360.0, 375.0];
-
-Future<void> _loadKoreanFont() async {
-  const families = {
-    AppFonts.jua: ['assets/fonts/Jua-Regular.ttf'],
-    AppFonts.gowunDodum: ['assets/fonts/GowunDodum-Regular.ttf'],
-    'NotoSansKRFallback': [
-      'assets/fonts/NotoSansKR-Fallback-Regular.ttf',
-      'assets/fonts/NotoSansKR-Fallback-Bold.ttf',
-    ],
-    // 글꼴을 지정하지 않은 기본 위젯용
-    'Roboto': ['assets/fonts/GowunDodum-Regular.ttf'],
-  };
-  for (final e in families.entries) {
-    final loader = FontLoader(e.key);
-    for (final path in e.value) {
-      final bytes = File(path).readAsBytesSync();
-      loader.addFont(Future.value(ByteData.view(bytes.buffer)));
-    }
-    await loader.load();
-  }
-}
 
 /// [screen]을 그려서 넘침 오류 메시지를 모아 돌려줌
 Future<List<String>> _render(
@@ -123,7 +106,7 @@ void main() {
   late Reservation cancelled;
 
   setUpAll(() async {
-    await _loadKoreanFont();
+    await loadAppFonts();
     // 예약 내역·나의 다먹음에 내용이 있도록 예약 2개 만들고 1개는 수령 완료
     final products = ProductService.instance.onSale();
     reserved = await ReservationService.instance.reserve(
@@ -160,6 +143,24 @@ void main() {
     '로그인': () => const LoginScreen(),
     '회원가입': () => const SignupScreen(),
     '구매자 홈': () => const BuyerHomeScreen(user: _buyer),
+    '손님 홈 (로그인 전, 서비스 소개)': () => const BuyerHomeScreen(user: AppUser.guest),
+    '간편 가입 마무리 (Google · 사업자)': () => const SocialSignupScreen(
+      signIn: SocialSignIn(
+        provider: SocialProvider.google,
+        profile: null,
+        email: 'someone.with.a.long.email@example.com',
+        displayName: '홍길동',
+      ),
+      initialRole: UserRole.seller,
+    ),
+    '사업자 회원가입 (사업자등록번호·약관)': () =>
+        const SignupScreen(initialRole: UserRole.seller),
+    '로그인 안내 (손님 예약 내역)': () => const Scaffold(
+      body: GuestLoginPanel(
+        title: '예약 내역은 로그인 후 볼 수 있어요',
+        message: '로그인하면 예약한 음식과 픽업 번호를 여기서 확인해요.',
+      ),
+    ),
     '내 주변': () => const NearbyScreen(userId: 'test-buyer'),
     '예약 내역': () => const ReservationListScreen(userId: 'test-buyer'),
     '나의 다먹음': () => const MyPageScreen(user: _buyer),
@@ -176,6 +177,7 @@ void main() {
     '수령 완료': () => PickupCompleteScreen(reservation: pickedUp),
     '취소된 예약 상세 (환불 표시)': () => ReservationDetailScreen(reservation: cancelled),
     '프로필·설정': () => const ProfileScreen(),
+    '알림 설정': () => const NotificationSettingsScreen(),
     '판매자 대시보드': () =>
         SellerDashboardScreen(user: _seller, store: store(), onGoTab: (_) {}),
     '상품 관리': () => ProductManageScreen(store: store()),

@@ -224,7 +224,7 @@ class _EmptyState extends StatelessWidget {
             width: 88,
             height: 88,
             decoration: const BoxDecoration(
-              color: Color(0xFFFFEDE2),
+              color: AppColors.iconBg,
               shape: BoxShape.circle,
             ),
             child: const Icon(

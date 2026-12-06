@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'package:mp_agency/core/utils/korean.dart';
 import 'package:mp_agency/core/theme/app_theme.dart';
 import 'package:mp_agency/core/utils/formatters.dart';
 import 'package:mp_agency/features/product/widgets/product_card.dart';
@@ -140,7 +141,7 @@ class ReservationTicketCard extends StatelessWidget {
             alignment: Alignment.centerRight,
             child: Text(
               '테스트 결제 · 실제 결제 없음',
-              style: TextStyle(fontSize: 11, color: AppColors.subText),
+              style: TextStyle(fontSize: 12, color: AppColors.subText),
             ),
           ),
           // 취소·노쇼면 사유와 환불 안내 (RSV-005)
@@ -226,7 +227,7 @@ class PickupChecklist extends StatelessWidget {
   Widget build(BuildContext context) {
     final items = [
       '${formatClock(reservation.pickupDeadline)}까지 매장에 방문해 주세요.',
-      '매장에서 픽업 번호 ${reservation.pickupCode}을(를) 말해 주세요.',
+      '매장에서 픽업 번호 ${withObject(reservation.pickupCode)} 말해 주세요.',
       '픽업 시간이 지나면 예약이 취소되고 환불이 어려워요.',
     ];
     return Column(

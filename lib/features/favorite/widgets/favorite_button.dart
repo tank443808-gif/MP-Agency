@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'package:mp_agency/features/auth/widgets/login_prompt.dart';
 import 'package:mp_agency/core/theme/app_theme.dart';
 import 'package:mp_agency/features/favorite/services/favorite_service.dart';
 
@@ -28,6 +29,7 @@ class FavoriteButton extends StatelessWidget {
           tooltip: on ? '찜 해제' : '찜하기',
           style: IconButton.styleFrom(backgroundColor: background),
           onPressed: () {
+            if (!requireLogin(context, userId, '찜하려면')) return;
             final now = FavoriteService.instance.toggle(userId, storeId);
             ScaffoldMessenger.of(context)
               ..hideCurrentSnackBar()

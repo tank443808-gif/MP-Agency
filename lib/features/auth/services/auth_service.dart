@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
@@ -25,6 +26,8 @@ class AuthService {
     required String nickname,
     required UserRole role,
     String? storeName,
+    String? businessNumber,
+    Map<String, Object?> agreements = const {},
   }) async {
     final cred = await _auth.createUserWithEmailAndPassword(
       email: email,
@@ -41,6 +44,10 @@ class AuthService {
     try {
       await _users.doc(uid).set({
         ...user.toMap(),
+        if (role == UserRole.seller && businessNumber != null)
+          'businessNumber': businessNumber,
+        // 약관 동의 기록 (어떤 판에, 언제 동의했는지)
+        'agreements': {...agreements, 'agreedAt': FieldValue.serverTimestamp()},
         'createdAt': FieldValue.serverTimestamp(),
         'updatedAt': FieldValue.serverTimestamp(),
       });
@@ -97,10 +104,125 @@ class AuthService {
     await _auth.signOut();
   }
 
+  // ───────── 간편 로그인 (Google · Apple) ─────────
+
+  /// 간편 로그인 창을 띄워 로그인.
+  /// 이미 가입한 사람이면 [SocialSignIn.profile]이 있고, 처음이면 null
+  /// (이때는 로그인된 상태로 [completeSocialSignup]에서 추가 정보를 받아 가입 완료).
+  /// 사용자가 창을 닫으면 null.
+  Future<SocialSignIn?> signInWithSocial(SocialProvider provider) async {
+    final AuthProvider p = switch (provider) {
+      SocialProvider.google =>
+        GoogleAuthProvider()..setCustomParameters({'prompt': 'select_account'}),
+      SocialProvider.apple =>
+        AppleAuthProvider()
+          ..addScope('email')
+          ..addScope('name'),
+    };
+    final UserCredential cred;
+    try {
+      cred = kIsWeb
+          ? await _auth.signInWithPopup(p)
+          : await _auth.signInWithProvider(p);
+    } on FirebaseAuthException catch (e) {
+      switch (e.code) {
+        case 'popup-closed-by-user':
+        case 'cancelled-popup-request':
+        case 'web-context-canceled':
+          return null; // 사용자가 창을 닫음
+        case 'popup-blocked':
+          throw AuthFailure('로그인 창이 차단됐어요. 브라우저 주소창 오른쪽에서 팝업을 허용해 주세요.');
+        case 'operation-not-allowed':
+        case 'invalid-oauth-provider':
+        case 'invalid-provider-id':
+          throw AuthFailure('${provider.label} 로그인은 아직 준비 중이에요. 이메일로 가입해 주세요.');
+        case 'account-exists-with-different-credential':
+          throw const AuthFailure(
+            '같은 이메일로 다른 방법(이메일 또는 다른 간편 로그인)으로 가입돼 있어요. 그 방법으로 로그인해 주세요.',
+          );
+        case 'unauthorized-domain':
+          throw const AuthFailure(
+            '이 주소에서는 간편 로그인을 쓸 수 없어요. (Firebase 승인 도메인 설정 필요)',
+          );
+      }
+      rethrow;
+    }
+    final user = cred.user!;
+    final profile = await fetchProfile(user.uid);
+    if (profile != null && profile.isWithdrawn) {
+      await _auth.signOut();
+      throw const AuthFailure('탈퇴한 계정이에요. 다른 계정으로 가입해 주세요.');
+    }
+    return SocialSignIn(
+      provider: provider,
+      profile: profile,
+      email: user.email ?? '',
+      displayName: user.displayName,
+    );
+  }
+
+  /// 간편 로그인으로 처음 온 사람의 가입 마무리 (회원 정보 저장)
+  Future<AppUser> completeSocialSignup({
+    required SocialProvider provider,
+    required String nickname,
+    required UserRole role,
+    String? storeName,
+    String? businessNumber,
+    Map<String, Object?> agreements = const {},
+  }) async {
+    final fb = _auth.currentUser;
+    if (fb == null) {
+      throw const AuthFailure('로그인 시간이 지났어요. 다시 시도해 주세요.');
+    }
+    final user = AppUser(
+      uid: fb.uid,
+      email: fb.email ?? '',
+      nickname: nickname,
+      role: role,
+      storeName: role == UserRole.seller ? storeName : null,
+    );
+    await _users.doc(fb.uid).set({
+      ...user.toMap(),
+      'signInProvider': provider.name,
+      if (role == UserRole.seller && businessNumber != null)
+        'businessNumber': businessNumber,
+      'agreements': {...agreements, 'agreedAt': FieldValue.serverTimestamp()},
+      'createdAt': FieldValue.serverTimestamp(),
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
+    return user;
+  }
+
   Future<void> sendPasswordReset(String email) =>
       _auth.sendPasswordResetEmail(email: email);
 
   Future<void> signOut() => _auth.signOut();
+}
+
+/// 간편 로그인 종류
+enum SocialProvider {
+  google('Google'),
+  apple('Apple');
+
+  const SocialProvider(this.label);
+  final String label;
+}
+
+/// 간편 로그인 결과: [profile]이 null이면 처음 온 사람(추가 정보 필요)
+class SocialSignIn {
+  const SocialSignIn({
+    required this.provider,
+    required this.profile,
+    required this.email,
+    this.displayName,
+  });
+
+  final SocialProvider provider;
+  final AppUser? profile;
+  final String email;
+  final String? displayName;
+
+  bool get isNewUser => profile == null;
 }
 
 class AuthFailure implements Exception {

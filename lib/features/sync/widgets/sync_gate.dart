@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
-import 'package:mp_agency/core/theme/app_theme.dart';
-import 'package:mp_agency/core/widgets/app_logo.dart';
+import 'package:mp_agency/core/widgets/app_loading_screen.dart';
 import 'package:mp_agency/features/auth/models/app_user.dart';
 import 'package:mp_agency/features/sync/services/data_sync.dart';
 
@@ -27,23 +26,7 @@ class _SyncGateState extends State<SyncGate> {
         if (snap.connectionState == ConnectionState.done) {
           return widget.builder(context);
         }
-        return Scaffold(
-          body: Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const AppLogo(size: 30),
-                const SizedBox(height: 20),
-                const CircularProgressIndicator(color: AppColors.orange),
-                const SizedBox(height: 14),
-                Text(
-                  '오늘의 다먹음을 불러오는 중…',
-                  style: AppFonts.display(size: 14, color: AppColors.subText),
-                ),
-              ],
-            ),
-          ),
-        );
+        return const AppLoadingScreen();
       },
     );
   }

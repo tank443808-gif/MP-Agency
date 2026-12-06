@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'package:mp_agency/features/auth/widgets/login_prompt.dart';
 import 'package:mp_agency/core/utils/app_clock.dart';
 import 'package:mp_agency/core/theme/app_theme.dart';
 import 'package:mp_agency/core/utils/formatters.dart';
@@ -65,7 +66,14 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
     super.dispose();
   }
 
+  void _openStore() => Navigator.of(context).push(
+    MaterialPageRoute(
+      builder: (_) => StoreScreen(storeId: _p.storeId, userId: widget.userId),
+    ),
+  );
+
   Future<void> _reserve() async {
+    if (!requireLogin(context, widget.userId, '예약하려면')) return;
     final ok = await showReserveConfirmSheet(
       context,
       product: _p,
@@ -111,17 +119,17 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
           const SizedBox(height: 16),
           _DeadlineBox(product: _p, now: _now),
           const SizedBox(height: 16),
-          PickupInfoCard(product: _p, distanceMeters: widget.distanceMeters),
+          PickupInfoCard(
+            product: _p,
+            distanceMeters: widget.distanceMeters,
+            // 매장 이름을 누르면 매장 상세로
+            onOpenStore: _openStore,
+          ),
           const SizedBox(height: 8),
           Align(
             alignment: Alignment.centerLeft,
             child: TextButton.icon(
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) =>
-                      StoreScreen(storeId: _p.storeId, userId: widget.userId),
-                ),
-              ),
+              onPressed: _openStore,
               style: TextButton.styleFrom(foregroundColor: AppColors.text),
               icon: const Icon(Icons.storefront_outlined, size: 18),
               label: Text('${_p.storeName}의 다른 음식 보기 ›'),

@@ -6,7 +6,9 @@ class AppColors {
   static const green = Color(0xFF8BC34A);
   static const cream = Color(0xFFFFF8EC);
   static const text = Color(0xFF3B2F2A);
-  static const subText = Color(0xFF8A7B72);
+
+  /// 보조 글씨 (흰 배경 대비 약 6:1로 읽기 쉬운 진하기)
+  static const subText = Color(0xFF6E6158);
   static const border = Color(0xFFEFE3D3);
 
   /// 홈 배너 등 연한 연두 배경
@@ -26,6 +28,24 @@ class AppColors {
 
   /// 그림자 색
   static const shadow = Color(0x14A0602A);
+
+  /// 아이콘 뒤 동그란 배경 (카테고리·메뉴·매장 아이콘)
+  static const iconBg = Color(0xFFFFEDE2);
+
+  /// 꺼짐·만료 같은 비활성 배경
+  static const muted = Color(0xFFEDE7E1);
+
+  /// 내 위치 파란 점
+  static const myLocation = Color(0xFF3D8BFF);
+
+  /// 다먹음 지수 카드 (진한 숲색)
+  static const forest = Color(0xFF2F4A1A);
+}
+
+/// 모서리 둥글기 (카드·버튼·칩을 같은 느낌으로)
+class AppRadius {
+  static const button = 14.0;
+  static const card = 18.0;
 }
 
 /// 다먹음 글꼴
@@ -63,7 +83,12 @@ ThemeData buildAppTheme() {
     secondary: AppColors.green,
     surface: Colors.white,
   );
-  final radius = BorderRadius.circular(14);
+  final radius = BorderRadius.circular(AppRadius.button);
+  const buttonText = TextStyle(
+    fontFamily: AppFonts.jua,
+    fontFamilyFallback: AppFonts.fallback,
+    fontSize: 16,
+  );
 
   return ThemeData(
     colorScheme: scheme,
@@ -110,6 +135,47 @@ ThemeData buildAppTheme() {
           fontSize: 17,
         ),
       ),
+    ),
+    // 보조 버튼: 흰 바탕 + 주황 글씨·테두리 (주 버튼과 같은 모양·높이)
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        foregroundColor: AppColors.orange,
+        backgroundColor: Colors.white,
+        minimumSize: const Size(0, 48),
+        side: BorderSide(color: AppColors.orange.withValues(alpha: 0.5)),
+        shape: RoundedRectangleBorder(borderRadius: radius),
+        textStyle: buttonText,
+      ),
+    ),
+    // 글자 버튼: 주황 글씨
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(foregroundColor: AppColors.orange),
+    ),
+    // 카드: 흰 바탕 + 연한 테두리 + 같은 둥글기
+    cardTheme: CardThemeData(
+      color: Colors.white,
+      elevation: 0,
+      margin: EdgeInsets.zero,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        side: const BorderSide(color: AppColors.border),
+      ),
+    ),
+    checkboxTheme: CheckboxThemeData(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
+    ),
+    switchTheme: SwitchThemeData(
+      thumbColor: WidgetStateProperty.resolveWith(
+        (s) => s.contains(WidgetState.selected) ? AppColors.orange : null,
+      ),
+      trackColor: WidgetStateProperty.resolveWith(
+        (s) => s.contains(WidgetState.selected) ? AppColors.peach : null,
+      ),
+    ),
+    // 하단 탭: 구매자·사장님 모두 같은 색
+    navigationBarTheme: const NavigationBarThemeData(
+      backgroundColor: Colors.white,
+      indicatorColor: AppColors.peach,
     ),
   );
 }

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 
+import 'package:mp_agency/features/auth/models/app_user.dart';
 import 'package:mp_agency/core/data/app_data.dart';
 import 'package:mp_agency/features/product/models/product.dart';
 import 'package:mp_agency/features/recommendation/models/recommendation_weights.dart';
@@ -167,6 +168,7 @@ class BehaviorService {
     String? reservationId,
     DateTime? at,
   }) {
+    if (AppUser.isGuestId(userId)) return; // 손님은 기록하지 않음
     final now = at ?? DateTime.now();
     final event = BehaviorEvent(
       userId: userId,
@@ -208,6 +210,7 @@ class BehaviorService {
     required double latitude,
     required double longitude,
   }) {
+    if (AppUser.isGuestId(userId)) return;
     final features = RecommendationService.instance.storeFeaturesFor(
       userId: userId,
       category: category,

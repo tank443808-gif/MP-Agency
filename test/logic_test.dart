@@ -2,7 +2,11 @@
 // 실행: flutter test test/logic_test.dart
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:mp_agency/core/utils/korean.dart';
+import 'package:mp_agency/features/auth/data/business_number.dart';
+import 'package:mp_agency/features/auth/data/terms.dart';
 import 'package:mp_agency/features/auth/models/app_user.dart';
+import 'package:mp_agency/features/auth/widgets/terms_agreement.dart';
 import 'package:mp_agency/features/favorite/services/favorite_service.dart';
 import 'package:mp_agency/features/home/widgets/quick_filter_chips.dart';
 import 'package:mp_agency/features/mypage/models/damukeum_stats.dart';
@@ -235,6 +239,64 @@ void main() {
         // 사장님 사진과 같은 제한 (700KB)
         expect(p.imageBytes!.length, lessThan(700 * 1024), reason: p.name);
       }
+    });
+  });
+
+  group('카테고리', () {
+    test('8개 카테고리 코드가 겹치지 않고, 저장 코드로 다시 찾을 수 있음', () {
+      const all = ProductCategory.values;
+      expect(all, hasLength(8));
+      expect(all.map((c) => c.code).toSet(), hasLength(8));
+      for (final c in all) {
+        expect(ProductCategory.fromCode(c.code), c);
+      }
+      expect(ProductCategory.fromCode('SIDE_DISH').label, '반찬');
+      // 모르는 코드는 식사로
+      expect(ProductCategory.fromCode('UNKNOWN'), ProductCategory.meal);
+    });
+
+    test('8개 카테고리마다 판매 중인 예시 상품이 있음', () {
+      final samples = ProductService.instance.sampleProducts(DateTime.now());
+      for (final c in ProductCategory.values) {
+        expect(
+          samples.where(
+            (p) => p.category == c && p.isAvailable(DateTime.now()),
+          ),
+          isNotEmpty,
+          reason: c.label,
+        );
+      }
+    });
+  });
+
+  group('회원가입', () {
+    test('사업자등록번호: 형식·검증 숫자 확인', () {
+      expect(BusinessNumber.isValid('124-81-00998'), isTrue);
+      expect(BusinessNumber.isValid('1248100998'), isTrue);
+      expect(BusinessNumber.isValid('124-81-00999'), isFalse); // 마지막 자리 틀림
+      expect(BusinessNumber.isValid('123-45'), isFalse);
+      expect(BusinessNumber.format('1248100998'), '124-81-00998');
+      expect(BusinessNumber.validate(''), isNotNull);
+      expect(BusinessNumber.validate('220-81-62517'), isNull);
+    });
+
+    test('필수 약관에 모두 동의해야 가입 가능', () {
+      final required = TermsItem.values.where((t) => t.required).toSet();
+      expect(TermsAgreement.requiredDone(required), isTrue);
+      expect(
+        TermsAgreement.requiredDone({TermsItem.service, TermsItem.marketing}),
+        isFalse,
+      );
+    });
+
+    test('조사: 받침에 맞게 을/를, 이/가', () {
+      expect(withObject('닉네임'), '닉네임을');
+      expect(withObject('매장 이름'), '매장 이름을');
+      expect(withObject('대표자'), '대표자를');
+      expect(withSubject('버터 크루아상'), '버터 크루아상이');
+      expect(withSubject('케이크'), '케이크가');
+      expect(withObject('1234'), '1234를'); // 사
+      expect(withObject('5410'), '5410을'); // 영
     });
   });
 

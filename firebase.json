@@ -24,6 +24,10 @@
     "rules": "firestore.rules"
   },
   "hosting": {
+    "predeploy": [
+      "flutter build web --release",
+      "dart run tool/version_web_fonts.dart"
+    ],
     "public": "build/web",
     "ignore": [
       "firebase.json",
@@ -38,29 +42,20 @@
     ],
     "headers": [
       {
-        "source": "**/*.@(ttf|otf|jpg|jpeg|png|webp|wasm)",
+        "source": "**",
+        "headers": [
+          {
+            "key": "Cache-Control",
+            "value": "no-cache"
+          }
+        ]
+      },
+      {
+        "source": "/canvaskit/**",
         "headers": [
           {
             "key": "Cache-Control",
             "value": "public, max-age=604800"
-          }
-        ]
-      },
-      {
-        "source": "**/*.@(js|json)",
-        "headers": [
-          {
-            "key": "Cache-Control",
-            "value": "no-cache"
-          }
-        ]
-      },
-      {
-        "source": "/index.html",
-        "headers": [
-          {
-            "key": "Cache-Control",
-            "value": "no-cache"
           }
         ]
       }

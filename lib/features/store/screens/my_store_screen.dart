@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'package:mp_agency/core/utils/korean.dart';
 import 'package:mp_agency/core/theme/app_theme.dart';
 import 'package:mp_agency/features/auth/screens/auth_gate.dart';
 import 'package:mp_agency/features/mypage/screens/profile_screen.dart';
@@ -47,7 +48,6 @@ class MyStoreScreen extends StatelessWidget {
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, controller.text.trim()),
-            style: TextButton.styleFrom(foregroundColor: AppColors.orange),
             child: const Text('저장'),
           ),
         ],
@@ -58,7 +58,7 @@ class MyStoreScreen extends StatelessWidget {
     _save(apply(result));
     if (context.mounted) {
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('$title을(를) 저장했어요.')));
+          .showSnackBar(SnackBar(content: Text('${withObject(title)} 저장했어요.')));
     }
   }
 
@@ -129,9 +129,7 @@ class MyStoreScreen extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
                 decoration: BoxDecoration(
-                  color: s.isOpen
-                      ? AppColors.paleGreen
-                      : const Color(0xFFEDE7E1),
+                  color: s.isOpen ? AppColors.paleGreen : AppColors.muted,
                   borderRadius: BorderRadius.circular(18),
                 ),
                 child: Row(
@@ -156,7 +154,7 @@ class MyStoreScreen extends StatelessWidget {
                           Text(
                             s.isOpen ? '손님에게 상품이 보이고 있어요' : '손님 화면에서 상품이 숨겨져요',
                             style: const TextStyle(
-                              fontSize: 11,
+                              fontSize: 12,
                               color: AppColors.subText,
                             ),
                           ),
@@ -192,8 +190,9 @@ class MyStoreScreen extends StatelessWidget {
                     context: context,
                     backgroundColor: AppColors.cream,
                     builder: (context) => SafeArea(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
+                      // 카테고리가 8개라 작은 화면에서는 스크롤
+                      child: ListView(
+                        shrinkWrap: true,
                         children: [
                           for (final c in ProductCategory.values)
                             ListTile(

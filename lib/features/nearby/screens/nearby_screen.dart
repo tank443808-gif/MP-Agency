@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_map/flutter_map.dart';
-import 'package:latlong2/latlong.dart';
 
+import 'package:mp_agency/core/map/app_map.dart';
 import 'package:mp_agency/core/theme/app_theme.dart';
 import 'package:mp_agency/core/utils/formatters.dart';
 import 'package:mp_agency/core/widgets/pill_chip.dart';
@@ -17,7 +16,6 @@ import 'package:mp_agency/features/store/models/store.dart';
 import 'package:mp_agency/features/store/screens/store_screen.dart';
 import 'package:mp_agency/features/store/services/store_service.dart';
 
-part '../widgets/nearby_map_widgets.dart';
 part '../widgets/nearby_list_widgets.dart';
 
 /// 내 주변 탭 (기능명세 SRCH-005 위치 기반 검색)
@@ -53,14 +51,16 @@ class _NearbyScreenState extends State<NearbyScreen> {
   /// 내 주변이 한눈에 보이는 확대 수준
   static const _aroundZoom = 15.5;
 
-  final _map = MapController();
+  /// 매장을 골랐을 때 확대 단계
+  static const _storeZoom = 17.0;
+
+  final _map = AppMapController();
   late final Stream<List<Product>> _products = ProductService.instance
       .watchOnSale();
 
   UserLocation? _location;
   ProductCategory? _category;
   String? _selectedStoreId;
-  bool _mapReady = false;
 
   /// true: AI 추천 순 (선호 음식 우선), false: 가까운 순
   bool _byRecommend = false;
@@ -107,7 +107,7 @@ class _NearbyScreenState extends State<NearbyScreen> {
   );
 
   void _centerOnMe() {
-    if (_mapReady) _map.move(_me, _aroundZoom);
+    _map.move(_me, _aroundZoom);
   }
 
   List<_StoreSpot> _spots(List<Product> products) {
@@ -160,21 +160,14 @@ class _NearbyScreenState extends State<NearbyScreen> {
     spots.sort((a, b) => b.score.compareTo(a.score));
   }
 
-  /// 매장 선택: 지도에서 강조하고, 내 위치와 매장이 함께 보이게 이동
+  /// 매장 선택: 지도에서 강조하고, 그 매장이 지도 가운데 오게 이동
   void _select(_StoreSpot spot) {
     setState(() {
       _selectedStoreId = spot.store.id;
       _now = DateTime.now();
     });
-    if (!_mapReady) return;
-    final store = LatLng(spot.store.latitude, spot.store.longitude);
-    _map.fitCamera(
-      CameraFit.bounds(
-        bounds: LatLngBounds(_me, store),
-        padding: const EdgeInsets.fromLTRB(90, 120, 90, 50),
-        maxZoom: 17,
-      ),
-    );
+    // 고른 매장을 지도 가운데로 (조금 더 가까이)
+    _map.move(LatLng(spot.store.latitude, spot.store.longitude), _storeZoom);
   }
 
   /// ✕: 다시 매장 목록으로, 지도는 내 위치 가운데로
@@ -256,87 +249,34 @@ class _NearbyScreenState extends State<NearbyScreen> {
                   height: 320,
                   child: Stack(
                     children: [
-                      FlutterMap(
-                        mapController: _map,
-                        options: MapOptions(
-                          initialCenter: _me,
-                          initialZoom: _aroundZoom,
-                          onMapReady: () {
-                            _mapReady = true;
-                            if (_location != null) _centerOnMe();
-                          },
-                        ),
-                        children: [
-                          TileLayer(
-                            urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                            userAgentPackageName: 'com.example.mp_agency',
-                          ),
-                          // 선택한 매장 주변 강조 원
+                      AppMap(
+                        controller: _map,
+                        center: _me,
+                        zoom: _aroundZoom,
+                        // 선택한 매장 주변 강조 원
+                        circles: [
                           if (storePoint != null)
-                            CircleLayer(
-                              circles: [
-                                CircleMarker(
-                                  point: storePoint,
-                                  radius: 60,
-                                  useRadiusInMeter: true,
-                                  color: AppColors.orange.withValues(
-                                    alpha: 0.18,
-                                  ),
-                                  borderColor: AppColors.orange,
-                                  borderStrokeWidth: 2,
-                                ),
-                              ],
-                            ),
-                          // 내 위치 → 선택한 매장 점선
-                          if (storePoint != null)
-                            PolylineLayer(
-                              polylines: [
-                                Polyline(
-                                  points: [_me, storePoint],
-                                  color: AppColors.orange,
-                                  strokeWidth: 3,
-                                  pattern: StrokePattern.dashed(
-                                    segments: const [8, 6],
-                                  ),
-                                ),
-                              ],
-                            ),
-                          MarkerLayer(
-                            markers: [
-                              // 선택 안 된 매장 먼저, 선택된 매장은 맨 위에
-                              for (final s in [
-                                ...spots.where((s) => s != selected),
-                                ?selected,
-                              ])
-                                Marker(
-                                  point: LatLng(
-                                    s.store.latitude,
-                                    s.store.longitude,
-                                  ),
-                                  width: s == selected ? 150 : 64,
-                                  height: s == selected ? 78 : 56,
-                                  alignment: Alignment.topCenter,
-                                  child: _StorePin(
-                                    spot: s,
-                                    selected: s == selected,
-                                    dimmed: selected != null && s != selected,
-                                    onTap: () => _select(s),
-                                  ),
-                                ),
-                              Marker(
-                                point: _me,
-                                width: 24,
-                                height: 24,
-                                child: const _MyDot(),
+                            AppMapCircle(center: storePoint, radiusMeters: 15),
+                        ],
+                        markers: [
+                          for (final s in spots)
+                            AppMapMarker(
+                              point: LatLng(
+                                s.store.latitude,
+                                s.store.longitude,
                               ),
-                            ],
-                          ),
-                          const RichAttributionWidget(
-                            attributions: [
-                              TextSourceAttribution(
-                                'OpenStreetMap contributors',
-                              ),
-                            ],
+                              kind: AppMapMarkerKind.storeBubble,
+                              emoji: s.store.displayEmoji,
+                              label: s == selected
+                                  ? s.store.name
+                                  : '${s.products.length}',
+                              selected: s == selected,
+                              dimmed: selected != null && s != selected,
+                              onTap: () => _select(s),
+                            ),
+                          AppMapMarker(
+                            point: _me,
+                            kind: AppMapMarkerKind.myLocation,
                           ),
                         ],
                       ),
@@ -352,7 +292,7 @@ class _NearbyScreenState extends State<NearbyScreen> {
                             onPressed: _centerOnMe,
                             icon: const Icon(
                               Icons.my_location_rounded,
-                              color: Color(0xFF3D8BFF),
+                              color: AppColors.myLocation,
                             ),
                           ),
                         ),

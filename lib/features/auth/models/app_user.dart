@@ -43,6 +43,19 @@ class AppUser {
 
   bool get isWithdrawn => status == 'WITHDRAWN';
 
+  /// 로그인 없이 둘러보는 손님 (음식·매장 보기만 가능, 예약·찜은 로그인 필요)
+  static const guestUid = 'guest';
+  static const guest = AppUser(
+    uid: guestUid,
+    email: '',
+    nickname: '손님',
+    role: UserRole.customer,
+  );
+
+  bool get isGuest => uid == guestUid;
+
+  static bool isGuestId(String userId) => userId == guestUid;
+
   AppUser copyWith({String? nickname, String? status}) => AppUser(
     uid: uid,
     email: email,

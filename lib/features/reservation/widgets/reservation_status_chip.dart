@@ -15,7 +15,7 @@ class ReservationStatusChip extends StatelessWidget {
       ReservationStatus.reserved => (AppColors.peach, AppColors.urgent),
       ReservationStatus.pickedUp => (AppColors.lightGreen, AppColors.deepGreen),
       ReservationStatus.cancelled ||
-      ReservationStatus.expired => (const Color(0xFFEDE7E1), AppColors.subText),
+      ReservationStatus.expired => (AppColors.muted, AppColors.subText),
     };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),

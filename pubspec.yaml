@@ -39,6 +39,8 @@ dependencies:
   firebase_auth: ^7.0.1
   geolocator: ^14.1.2
   http: ^1.6.0
+  # 웹에서 카카오맵(JavaScript SDK) 연결
+  web: ^1.1.0
   url_launcher: ^6.3.3
   flutter_map: ^8.3.2
   latlong2: ^0.10.1
@@ -69,6 +71,8 @@ flutter:
   # 예시 음식 사진 (출처: docs/image_credits.md)
   assets:
     - assets/images/foods/
+    # 앱 로고 (앱 아이콘과 같은 그림)
+    - assets/images/logo.png
 
   # 앱에 넣은 글꼴 (SIL OFL, 라이선스: assets/fonts/OFL-*.txt)
   # 자주 쓰는 한글 2,350자·영문·기호만 남겨 줄인 파일

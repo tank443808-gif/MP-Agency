@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:mp_agency/core/theme/app_theme.dart';
 
-/// 다먹음 로고: 오렌지 그릇 + 연두 새싹 마크 + 「다먹음」 글자
+/// 다먹음 로고: 로고 마크(앱 아이콘 그림) + 「다먹음」 글자
 ///
 /// [size]는 글자 크기 기준. 마크는 글자에 맞춰 자동으로 커짐.
 class AppLogo extends StatelessWidget {
@@ -29,50 +29,24 @@ class AppLogo extends StatelessWidget {
   }
 }
 
-/// 로고 마크만 (그릇 + 새싹)
+/// 로고 마크 (앱 아이콘과 같은 그림: 오렌지 사각형 + 「다먹음」 + 새싹 + 웃는 입)
 class LogoMark extends StatelessWidget {
   const LogoMark({super.key, this.size = 32});
+
+  /// 로고 이미지 파일 (앱 아이콘·홈 화면 아이콘과 같은 그림)
+  static const asset = 'assets/images/logo.png';
 
   final double size;
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
+    return Image.asset(
+      asset,
       width: size,
       height: size,
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          Container(
-            decoration: BoxDecoration(
-              color: AppColors.orange,
-              borderRadius: BorderRadius.circular(size * 0.32),
-            ),
-            alignment: Alignment.center,
-            child: Icon(
-              Icons.rice_bowl_rounded,
-              color: Colors.white,
-              size: size * 0.6,
-            ),
-          ),
-          Positioned(
-            right: -size * 0.12,
-            top: -size * 0.14,
-            child: Container(
-              padding: EdgeInsets.all(size * 0.04),
-              decoration: const BoxDecoration(
-                color: AppColors.cream,
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                Icons.eco_rounded,
-                color: AppColors.green,
-                size: size * 0.38,
-              ),
-            ),
-          ),
-        ],
-      ),
+      filterQuality: FilterQuality.medium,
+      // 그릴 크기에 맞춰 줄여서 풀기
+      cacheWidth: (size * MediaQuery.devicePixelRatioOf(context)).round(),
     );
   }
 }

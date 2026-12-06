@@ -73,7 +73,7 @@ class SellerDashboardScreen extends StatelessWidget {
                         child: Text(
                           '사장님',
                           style: AppFonts.display(
-                            size: 11,
+                            size: 12,
                             color: AppColors.deepGreen,
                           ),
                         ),
@@ -258,7 +258,7 @@ class _StatsCardState extends State<_StatsCard> {
           const SizedBox(height: 6),
           const Text(
             '판매 ÷ (판매 + 폐기). 남은 재고와 노쇼는 폐기로 계산해요.',
-            style: TextStyle(fontSize: 11, color: AppColors.subText),
+            style: TextStyle(fontSize: 12, color: AppColors.subText),
           ),
         ],
       ),

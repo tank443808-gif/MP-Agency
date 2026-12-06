@@ -13,7 +13,7 @@ class BrandHeader extends StatelessWidget {
       children: [
         Container(
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(30),
+            borderRadius: BorderRadius.circular(25),
             boxShadow: [
               BoxShadow(
                 color: AppColors.orange.withValues(alpha: 0.28),
@@ -22,11 +22,10 @@ class BrandHeader extends StatelessWidget {
               ),
             ],
           ),
-          child: const LogoMark(size: 84),
+          // 로고 그림 안에 「다먹음」 글자가 있어서 글자는 따로 쓰지 않음
+          child: const LogoMark(size: 112),
         ),
-        const SizedBox(height: 18),
-        const AppLogo(size: 38, showMark: false),
-        const SizedBox(height: 6),
+        const SizedBox(height: 14),
         Text(
           '버려지기 전에, 다 먹음.',
           style: AppFonts.display(size: 16, color: AppColors.subText),

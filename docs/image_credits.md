@@ -16,3 +16,11 @@
 | fried_rice.jpg | 김치볶음밥 | @emanuelekstrom | https://unsplash.com/photos/1C_RSVhy32Y |
 | salt_bread.jpg | 소금빵 | @rawkkim | https://unsplash.com/photos/vOVTLbSd3-I |
 | red_bean_bun.jpg | 단팥빵 | @mandimelanie | https://unsplash.com/photos/9tPTZuqMsVY |
+| strawberry_cake.jpg | 딸기 생크림 케이크 | @takuya_n | https://unsplash.com/photos/fENvSZUzbzU |
+| macaron.jpg | 마카롱 4구 세트 | @heatherbarnes | https://unsplash.com/photos/WbZesfqwR-A |
+| chicken_salad.jpg | 닭가슴살 샐러드 | @pwign | https://unsplash.com/photos/kcA-c3f_3FE |
+| poke.jpg | 참치 포케 | @sergiomenamx | https://unsplash.com/photos/ounjBTyK6VY |
+| banchan.jpg | 오늘의 반찬 3종 | @sebonbali | https://unsplash.com/photos/-g85dDSV1qU |
+| kimchi_stew.jpg | 두부 김치찌개 | @rawkkim | https://unsplash.com/photos/1_SenAyTAXg |
+| fruit_cup.jpg | 컷과일 컵 | @hansreniers | https://unsplash.com/photos/FGiTmCncTWQ |
+| veggie_box.jpg | 못난이 채소 꾸러미 | @sarascarpa | https://unsplash.com/photos/AJFQGDaFP-s |

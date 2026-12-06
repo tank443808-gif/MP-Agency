@@ -72,7 +72,6 @@ class _ReservationDetailScreenState extends State<ReservationDetailScreen> {
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
-            style: TextButton.styleFrom(foregroundColor: AppColors.orange),
             child: const Text('받았어요!'),
           ),
         ],
@@ -291,7 +290,7 @@ class _CancelDialogState extends State<_CancelDialog> {
           const Text(
             '판매자 사정·시스템 오류·상품 하자는 전액 환불, 단순 변심과 노쇼는 환불이 어려워요. '
             '(지금은 테스트 결제라 실제로 나간 돈은 없어요)',
-            style: TextStyle(fontSize: 11, color: AppColors.subText),
+            style: TextStyle(fontSize: 12, color: AppColors.subText),
           ),
         ],
       ),

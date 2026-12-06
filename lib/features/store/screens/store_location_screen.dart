@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_map/flutter_map.dart';
-import 'package:latlong2/latlong.dart';
 
+import 'package:mp_agency/core/map/app_map.dart';
 import 'package:mp_agency/core/theme/app_theme.dart';
 import 'package:mp_agency/features/location/services/location_service.dart';
 import 'package:mp_agency/features/product/services/product_service.dart';
@@ -22,7 +21,7 @@ class StoreLocationScreen extends StatefulWidget {
 }
 
 class _StoreLocationScreenState extends State<StoreLocationScreen> {
-  final _map = MapController();
+  final _map = AppMapController();
   late LatLng _point = LatLng(widget.store.latitude, widget.store.longitude);
   late final _address = TextEditingController(text: widget.store.address);
   bool _finding = false;
@@ -106,39 +105,13 @@ class _StoreLocationScreenState extends State<StoreLocationScreen> {
               height: 340,
               child: Stack(
                 children: [
-                  FlutterMap(
-                    mapController: _map,
-                    options: MapOptions(
-                      initialCenter: _point,
-                      initialZoom: 17,
-                      onTap: (_, p) => _moveTo(p),
-                    ),
-                    children: [
-                      TileLayer(
-                        urlTemplate:
-                            'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                        userAgentPackageName: 'com.example.mp_agency',
-                      ),
-                      MarkerLayer(
-                        markers: [
-                          Marker(
-                            point: _point,
-                            width: 48,
-                            height: 48,
-                            alignment: Alignment.topCenter,
-                            child: const Icon(
-                              Icons.location_on_rounded,
-                              color: AppColors.urgent,
-                              size: 48,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const RichAttributionWidget(
-                        attributions: [
-                          TextSourceAttribution('OpenStreetMap contributors'),
-                        ],
-                      ),
+                  AppMap(
+                    controller: _map,
+                    center: _point,
+                    zoom: 17,
+                    onTap: _moveTo,
+                    markers: [
+                      AppMapMarker(point: _point, kind: AppMapMarkerKind.pick),
                     ],
                   ),
                   Positioned(
@@ -160,7 +133,7 @@ class _StoreLocationScreenState extends State<StoreLocationScreen> {
                               )
                             : const Icon(
                                 Icons.my_location_rounded,
-                                color: Color(0xFF3D8BFF),
+                                color: AppColors.myLocation,
                               ),
                         label: const Text('현재 위치로'),
                       ),

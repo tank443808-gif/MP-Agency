@@ -1,11 +1,11 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
+import 'package:mp_agency/core/widgets/app_loading_screen.dart';
 import 'package:mp_agency/features/auth/models/app_user.dart';
 import 'package:mp_agency/features/auth/services/auth_service.dart';
 import 'package:mp_agency/features/sync/services/data_sync.dart';
 import 'package:mp_agency/features/navigation/screens/buyer_main_screen.dart';
-import 'package:mp_agency/features/auth/screens/login_screen.dart';
 import 'package:mp_agency/features/navigation/screens/seller_main_screen.dart';
 
 /// 앱 시작 시 로그인 상태와 역할을 확인해 첫 화면을 결정
@@ -41,12 +41,11 @@ class _AuthGateState extends State<AuthGate> {
       future: _future,
       builder: (context, snap) {
         if (snap.connectionState != ConnectionState.done) {
-          return const Scaffold(
-            body: Center(child: CircularProgressIndicator()),
-          );
+          return const AppLoadingScreen();
         }
         final user = snap.data;
-        return user == null ? const LoginScreen() : homeFor(user);
+        // 로그인하지 않았으면 손님으로 바로 둘러보기 (예약·찜할 때 로그인 안내)
+        return homeFor(user ?? AppUser.guest);
       },
     );
   }
@@ -64,13 +63,13 @@ void goHome(BuildContext context, AppUser user) {
   );
 }
 
-/// 로그아웃 후 로그인 화면으로 이동
+/// 로그아웃 후 손님 둘러보기 화면으로 이동
 Future<void> logout(BuildContext context) async {
   DataSync.instance.stop();
   await AuthService.instance.signOut();
   if (!context.mounted) return;
   Navigator.of(context).pushAndRemoveUntil(
-    MaterialPageRoute(builder: (_) => const LoginScreen()),
+    MaterialPageRoute(builder: (_) => homeFor(AppUser.guest)),
     (_) => false,
   );
 }

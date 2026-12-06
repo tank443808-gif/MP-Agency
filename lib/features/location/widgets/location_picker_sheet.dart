@@ -30,7 +30,7 @@ Future<bool> showLocationPicker(BuildContext context) async {
             const SizedBox(height: 12),
             _Option(
               icon: Icons.my_location_rounded,
-              iconColor: const Color(0xFF3D8BFF),
+              iconColor: AppColors.myLocation,
               title: '현재 위치 (GPS)',
               subtitle: '내 위치를 다시 찾아요',
               selected: current?.status == LocationStatus.current,

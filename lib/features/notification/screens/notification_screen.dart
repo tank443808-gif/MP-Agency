@@ -131,7 +131,7 @@ class _NotificationScreenState extends State<NotificationScreen> {
                           Text(
                             formatClock(n.createdAt),
                             style: const TextStyle(
-                              fontSize: 11,
+                              fontSize: 12,
                               color: AppColors.subText,
                             ),
                           ),

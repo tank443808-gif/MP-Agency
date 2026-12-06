@@ -22,6 +22,14 @@ class SamplePhotos {
     'fried_rice': '$_dir/fried_rice.jpg',
     'salt_bread': '$_dir/salt_bread.jpg',
     'red_bean_bun': '$_dir/red_bean_bun.jpg',
+    'strawberry_cake': '$_dir/strawberry_cake.jpg',
+    'macaron': '$_dir/macaron.jpg',
+    'chicken_salad': '$_dir/chicken_salad.jpg',
+    'poke': '$_dir/poke.jpg',
+    'banchan': '$_dir/banchan.jpg',
+    'kimchi_stew': '$_dir/kimchi_stew.jpg',
+    'fruit_cup': '$_dir/fruit_cup.jpg',
+    'veggie_box': '$_dir/veggie_box.jpg',
   };
 
   static final _bytes = <String, Uint8List>{};

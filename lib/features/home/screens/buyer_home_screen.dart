@@ -3,9 +3,11 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import 'package:mp_agency/features/auth/screens/login_screen.dart';
 import 'package:mp_agency/core/utils/app_clock.dart';
 import 'package:mp_agency/core/theme/app_theme.dart';
 import 'package:mp_agency/features/auth/models/app_user.dart';
+import 'package:mp_agency/features/home/widgets/service_intro.dart';
 import 'package:mp_agency/features/home/widgets/category_menu.dart';
 import 'package:mp_agency/features/home/widgets/home_banner.dart';
 import 'package:mp_agency/features/home/widgets/home_header.dart';
@@ -48,6 +50,13 @@ class _BuyerHomeScreenState extends State<BuyerHomeScreen> {
   ProductCategory? _category;
   String _query = '';
   bool _showAll = false;
+
+  /// 처음 온 손님에게 보여 줄 서비스 소개 (닫으면 이번 방문 동안 숨김)
+  late bool _showIntro = widget.user.isGuest;
+
+  /// 배너 버튼을 누르면 스크롤해 갈 위치 (AI 추천 / 추천이 없으면 마감 임박 목록)
+  final _recommendKey = GlobalKey();
+  final _closingKey = GlobalKey();
   QuickFilters _filters = const QuickFilters();
   Timer? _searchLog;
 
@@ -187,6 +196,28 @@ class _BuyerHomeScreenState extends State<BuyerHomeScreen> {
     );
   }
 
+  /// 배너 「마감 임박 음식 보기」: 필터를 풀고 AI 추천 영역으로 부드럽게 스크롤
+  /// (AI 추천은 검색·필터 중엔 숨겨져서 먼저 필터를 풀어야 보임)
+  void _scrollToRecommendations() {
+    setState(() {
+      _category = null;
+      _query = '';
+      _searchController.clear();
+      _filters = const QuickFilters();
+    });
+    // 필터를 푼 화면이 그려진 뒤에 이동
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final target = _recommendKey.currentContext ?? _closingKey.currentContext;
+      if (target == null || !target.mounted) return;
+      Scrollable.ensureVisible(
+        target,
+        duration: const Duration(milliseconds: 450),
+        curve: Curves.easeOutCubic,
+        alignment: 0.02, // 화면 맨 위에 살짝 여백을 두고
+      );
+    });
+  }
+
   bool get _isFiltering =>
       _category != null || _query.isNotEmpty || _filters.any;
 
@@ -279,10 +310,27 @@ class _BuyerHomeScreenState extends State<BuyerHomeScreen> {
                 locationHint: _locationHint,
                 isLocating: _locating,
                 hintIsWarning: _location?.isFallback ?? false,
-                trailing: NotificationBell(userId: widget.user.uid),
+                trailing: widget.user.isGuest
+                    ? TextButton(
+                        onPressed: () => Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => const LoginScreen(),
+                          ),
+                        ),
+                        style: TextButton.styleFrom(
+                          foregroundColor: AppColors.orange,
+                          textStyle: AppFonts.display(size: 15),
+                        ),
+                        child: const Text('로그인'),
+                      )
+                    : NotificationBell(userId: widget.user.uid),
                 onLocationTap: _chooseLocation,
               ),
               const SizedBox(height: 12),
+              if (_showIntro) ...[
+                ServiceIntro(onClose: () => setState(() => _showIntro = false)),
+                const SizedBox(height: 12),
+              ],
               HomeSearchBar(
                 controller: _searchController,
                 onChanged: _onSearch,
@@ -290,13 +338,7 @@ class _BuyerHomeScreenState extends State<BuyerHomeScreen> {
               const SizedBox(height: 16),
               HomeBanner(
                 rescuableCount: available.length,
-                onTap: () => setState(() {
-                  _category = null;
-                  _query = '';
-                  _searchController.clear();
-                  _filters = const QuickFilters();
-                  _showAll = true;
-                }),
+                onTap: _scrollToRecommendations,
               ),
               const SizedBox(height: 20),
               CategoryMenu(selected: _category, onChanged: _onCategory),
@@ -308,6 +350,7 @@ class _BuyerHomeScreenState extends State<BuyerHomeScreen> {
               const SizedBox(height: 20),
               if (!_isFiltering && picks.isNotEmpty) ...[
                 RecommendationSection(
+                  key: _recommendKey,
                   nickname:
                       ProfileService.instance.current.value?.nickname ??
                       widget.user.nickname,
@@ -322,6 +365,7 @@ class _BuyerHomeScreenState extends State<BuyerHomeScreen> {
                 const SizedBox(height: 24),
               ],
               _SectionTitle(
+                key: _closingKey,
                 title: _category == null
                     ? '🔥 지금 마감 임박'
                     : '${_category!.label} 마감 임박',
@@ -350,7 +394,12 @@ class _BuyerHomeScreenState extends State<BuyerHomeScreen> {
 }
 
 class _SectionTitle extends StatelessWidget {
-  const _SectionTitle({required this.title, this.actionLabel, this.onAction});
+  const _SectionTitle({
+    super.key,
+    required this.title,
+    this.actionLabel,
+    this.onAction,
+  });
 
   final String title;
   final String? actionLabel;

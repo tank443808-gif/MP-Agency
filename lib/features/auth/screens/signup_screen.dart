@@ -1,9 +1,15 @@
 import 'package:flutter/material.dart';
 
+import 'package:mp_agency/core/theme/app_theme.dart';
+import 'package:mp_agency/core/utils/korean.dart';
+import 'package:mp_agency/features/auth/data/business_number.dart';
+import 'package:mp_agency/features/auth/data/terms.dart';
 import 'package:mp_agency/features/auth/models/app_user.dart';
 import 'package:mp_agency/features/auth/services/auth_service.dart';
 import 'package:mp_agency/features/auth/screens/auth_gate.dart';
 import 'package:mp_agency/features/auth/widgets/role_selector.dart';
+import 'package:mp_agency/features/auth/widgets/social_login_buttons.dart';
+import 'package:mp_agency/features/auth/widgets/terms_agreement.dart';
 
 class SignupScreen extends StatefulWidget {
   const SignupScreen({super.key, this.initialRole = UserRole.customer});
@@ -21,8 +27,13 @@ class _SignupScreenState extends State<SignupScreen> {
   final _pw2Ctrl = TextEditingController();
   final _nicknameCtrl = TextEditingController();
   final _storeCtrl = TextEditingController();
+  final _bizCtrl = TextEditingController();
   late UserRole _role = widget.initialRole;
   bool _loading = false;
+
+  /// 동의한 약관
+  Set<TermsItem> _agreed = {};
+  bool _termsError = false;
 
   @override
   void dispose() {
@@ -32,6 +43,7 @@ class _SignupScreenState extends State<SignupScreen> {
       _pw2Ctrl,
       _nicknameCtrl,
       _storeCtrl,
+      _bizCtrl,
     ]) {
       c.dispose();
     }
@@ -39,7 +51,10 @@ class _SignupScreenState extends State<SignupScreen> {
   }
 
   Future<void> _signup() async {
-    if (!_formKey.currentState!.validate()) return;
+    final formOk = _formKey.currentState!.validate();
+    final termsOk = TermsAgreement.requiredDone(_agreed);
+    setState(() => _termsError = !termsOk);
+    if (!formOk || !termsOk) return;
     setState(() => _loading = true);
     try {
       final profile = await AuthService.instance.signUp(
@@ -48,6 +63,11 @@ class _SignupScreenState extends State<SignupScreen> {
         nickname: _nicknameCtrl.text.trim(),
         role: _role,
         storeName: _storeCtrl.text.trim(),
+        businessNumber: BusinessNumber.format(_bizCtrl.text),
+        agreements: {
+          'version': termsVersion,
+          for (final t in TermsItem.values) t.name: _agreed.contains(t),
+        },
       );
       if (!mounted) return;
       showSnack(context, '가입 완료! 이제 같이 다먹어요 🍽️');
@@ -60,7 +80,7 @@ class _SignupScreenState extends State<SignupScreen> {
   }
 
   String? _required(String? v, String label) =>
-      (v == null || v.trim().isEmpty) ? '$label을(를) 입력해 주세요' : null;
+      (v == null || v.trim().isEmpty) ? '${withObject(label)} 입력해 주세요' : null;
 
   @override
   Widget build(BuildContext context) {
@@ -90,7 +110,26 @@ class _SignupScreenState extends State<SignupScreen> {
                       value: _role,
                       onChanged: (r) => setState(() => _role = r),
                     ),
-                    const SizedBox(height: 24),
+                    const SizedBox(height: 20),
+                    SocialLoginButtons(role: _role),
+                    const SizedBox(height: 20),
+                    const Row(
+                      children: [
+                        Expanded(child: Divider(color: AppColors.border)),
+                        Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 12),
+                          child: Text(
+                            '이메일로 가입',
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: AppColors.subText,
+                            ),
+                          ),
+                        ),
+                        Expanded(child: Divider(color: AppColors.border)),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
                     TextFormField(
                       controller: _emailCtrl,
                       keyboardType: TextInputType.emailAddress,
@@ -150,8 +189,40 @@ class _SignupScreenState extends State<SignupScreen> {
                         ),
                         validator: (v) => _required(v, '매장명'),
                       ),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: _bizCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                          labelText: '사업자등록번호',
+                          hintText: '000-00-00000',
+                          prefixIcon: Icon(Icons.badge_outlined),
+                          helperText: '사업자등록증에 있는 10자리 번호예요',
+                        ),
+                        onChanged: (v) {
+                          final f = BusinessNumber.format(v);
+                          if (f != v) {
+                            _bizCtrl.value = TextEditingValue(
+                              text: f,
+                              selection: TextSelection.collapsed(
+                                offset: f.length,
+                              ),
+                            );
+                          }
+                        },
+                        validator: BusinessNumber.validate,
+                      ),
                     ],
-                    const SizedBox(height: 24),
+                    const SizedBox(height: 20),
+                    TermsAgreement(
+                      agreed: _agreed,
+                      showError: _termsError,
+                      onChanged: (v) => setState(() {
+                        _agreed = v;
+                        if (TermsAgreement.requiredDone(v)) _termsError = false;
+                      }),
+                    ),
+                    const SizedBox(height: 20),
                     FilledButton(
                       onPressed: _loading ? null : _signup,
                       child: _loading

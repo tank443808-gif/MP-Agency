@@ -7,10 +7,18 @@ import 'package:mp_agency/features/product/models/product.dart';
 
 /// "어디서 픽업하나요?" — 매장명 · 주소 · 픽업 안내 · 길찾기
 class PickupInfoCard extends StatelessWidget {
-  const PickupInfoCard({super.key, required this.product, this.distanceMeters});
+  const PickupInfoCard({
+    super.key,
+    required this.product,
+    this.distanceMeters,
+    this.onOpenStore,
+  });
 
   final Product product;
   final int? distanceMeters;
+
+  /// 매장 이름·주소를 누르면 실행 (매장 상세로 이동). 없으면 누를 수 없음.
+  final VoidCallback? onOpenStore;
 
   Future<void> _openMap(BuildContext context) async {
     final p = product;
@@ -55,62 +63,78 @@ class PickupInfoCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 8),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: const BoxDecoration(
-                  color: Color(0xFFFFEDE2),
-                  shape: BoxShape.circle,
+          InkWell(
+            onTap: onOpenStore,
+            borderRadius: BorderRadius.circular(12),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: const BoxDecoration(
+                    color: AppColors.iconBg,
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.storefront_outlined,
+                    color: AppColors.urgent,
+                    size: 22,
+                  ),
                 ),
-                child: const Icon(
-                  Icons.storefront_outlined,
-                  color: AppColors.urgent,
-                  size: 22,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      distanceMeters == null
-                          ? p.storeName
-                          : '${p.storeName} · ${formatDistance(distanceMeters!)}',
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.text,
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              distanceMeters == null
+                                  ? p.storeName
+                                  : '${p.storeName} · ${formatDistance(distanceMeters!)}',
+                              style: const TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w800,
+                                color: AppColors.text,
+                              ),
+                            ),
+                          ),
+                          if (onOpenStore != null)
+                            const Icon(
+                              Icons.chevron_right_rounded,
+                              size: 20,
+                              color: AppColors.orange,
+                            ),
+                        ],
                       ),
-                    ),
-                    if (p.storeAddress != null) ...[
-                      const SizedBox(height: 2),
-                      Text(
-                        p.storeAddress!,
-                        style: const TextStyle(
-                          fontSize: 13,
-                          color: AppColors.subText,
+                      if (p.storeAddress != null) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          p.storeAddress!,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            color: AppColors.subText,
+                          ),
                         ),
-                      ),
-                    ],
-                    const SizedBox(height: 8),
-                    _InfoLine(
-                      icon: Icons.schedule,
-                      text:
-                          '${formatTimeRange(p.pickupStartAt, p.pickupDeadline)} 픽업',
-                    ),
-                    if (p.pickupGuide != null)
+                      ],
+                      const SizedBox(height: 8),
                       _InfoLine(
-                        icon: Icons.info_outline_rounded,
-                        text: p.pickupGuide!,
+                        icon: Icons.schedule,
+                        text:
+                            '${formatTimeRange(p.pickupStartAt, p.pickupDeadline)} 픽업',
                       ),
-                  ],
+                      if (p.pickupGuide != null)
+                        _InfoLine(
+                          icon: Icons.info_outline_rounded,
+                          text: p.pickupGuide!,
+                        ),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ],
       ),

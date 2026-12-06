@@ -7,6 +7,7 @@ import 'package:mp_agency/features/auth/screens/auth_gate.dart';
 import 'package:mp_agency/features/auth/screens/signup_screen.dart';
 import 'package:mp_agency/core/widgets/brand_header.dart';
 import 'package:mp_agency/features/auth/widgets/role_selector.dart';
+import 'package:mp_agency/features/auth/widgets/social_login_buttons.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -65,6 +66,10 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      // 둘러보다가 들어왔으면 뒤로 가기
+      appBar: Navigator.of(context).canPop()
+          ? AppBar(backgroundColor: Colors.transparent)
+          : null,
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
@@ -142,7 +147,9 @@ class _LoginScreenState extends State<LoginScreen> {
                             )
                           : Text('${_role.label}로 로그인'),
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 20),
+                    SocialLoginButtons(role: _role),
+                    const SizedBox(height: 12),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [

@@ -303,7 +303,6 @@ class _CodeDialogState extends State<_CodeDialog> {
         ),
         TextButton(
           onPressed: () => Navigator.pop(context, _code.text),
-          style: TextButton.styleFrom(foregroundColor: AppColors.orange),
           child: const Text('수령 확인'),
         ),
       ],

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'package:mp_agency/core/map/app_map.dart';
 import 'package:mp_agency/core/utils/app_clock.dart';
 import 'package:mp_agency/core/theme/app_theme.dart';
 import 'package:mp_agency/core/utils/formatters.dart';
@@ -13,7 +14,7 @@ import 'package:mp_agency/features/product/widgets/product_card.dart';
 import 'package:mp_agency/features/store/models/store.dart';
 import 'package:mp_agency/features/store/services/store_service.dart';
 
-/// 매장 상세: 매장 정보 · 찜 · 지금 판매 중인 상품
+/// 매장 상세: 매장 위치 지도 · 매장 정보 · 찜 · 지금 판매 중인 상품
 class StoreScreen extends StatefulWidget {
   const StoreScreen({super.key, required this.storeId, required this.userId});
 
@@ -93,6 +94,8 @@ class _StoreScreenState extends State<StoreScreen> {
           return ListView(
             padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
             children: [
+              _StoreMap(store: store, onDirections: () => _openMap(store)),
+              const SizedBox(height: 14),
               _StoreHeader(store: store, distance: distance),
               const SizedBox(height: 16),
               _InfoCard(store: store, onMap: () => _openMap(store)),
@@ -131,6 +134,97 @@ class _StoreScreenState extends State<StoreScreen> {
             ],
           );
         },
+      ),
+    );
+  }
+}
+
+/// 상단 매장 위치 지도: 매장 핀이 가운데, 내 위치를 알면 파란 점도 표시
+/// 손가락으로 끌고 확대·축소할 수 있고, 「매장으로」를 누르면 매장 위치로 돌아옴
+class _StoreMap extends StatefulWidget {
+  const _StoreMap({required this.store, required this.onDirections});
+
+  final Store store;
+  final VoidCallback onDirections;
+
+  @override
+  State<_StoreMap> createState() => _StoreMapState();
+}
+
+class _StoreMapState extends State<_StoreMap> {
+  static const _zoom = 16.0;
+  final _map = AppMapController();
+
+  void _recenter() =>
+      _map.move(LatLng(widget.store.latitude, widget.store.longitude), _zoom);
+
+  @override
+  Widget build(BuildContext context) {
+    final store = widget.store;
+    final point = LatLng(store.latitude, store.longitude);
+    final me = LocationService.instance.last;
+    final showMe = me != null && !me.isFallback;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(22),
+      child: SizedBox(
+        height: 230,
+        child: Stack(
+          children: [
+            AppMap(
+              controller: _map,
+              center: point,
+              zoom: _zoom,
+              markers: [
+                if (showMe)
+                  AppMapMarker(
+                    point: LatLng(me.latitude, me.longitude),
+                    kind: AppMapMarkerKind.myLocation,
+                  ),
+                AppMapMarker(
+                  point: point,
+                  kind: AppMapMarkerKind.storeRound,
+                  emoji: store.displayEmoji,
+                ),
+              ],
+            ),
+            Positioned(
+              right: 10,
+              top: 10,
+              child: Material(
+                color: Colors.white,
+                shape: const StadiumBorder(),
+                elevation: 3,
+                child: TextButton.icon(
+                  onPressed: widget.onDirections,
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppColors.orange,
+                    visualDensity: VisualDensity.compact,
+                  ),
+                  icon: const Icon(Icons.near_me_outlined, size: 16),
+                  label: const Text('길찾기'),
+                ),
+              ),
+            ),
+            // 지도를 움직인 뒤 매장 위치로 돌아가기
+            Positioned(
+              right: 10,
+              bottom: 28,
+              child: Material(
+                color: Colors.white,
+                shape: const CircleBorder(),
+                elevation: 3,
+                child: IconButton(
+                  tooltip: '매장 위치로',
+                  onPressed: _recenter,
+                  icon: const Icon(
+                    Icons.storefront_rounded,
+                    color: AppColors.orange,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -219,7 +313,7 @@ class _OpenBadge extends StatelessWidget {
       ),
       child: Text(
         isOpen ? '영업 중' : '준비 중',
-        style: AppFonts.display(size: 11, color: Colors.white),
+        style: AppFonts.display(size: 12, color: Colors.white),
       ),
     );
   }

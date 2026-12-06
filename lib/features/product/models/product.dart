@@ -22,7 +22,17 @@ enum ProductCategory {
     Color(0xFFFFF0B8),
   ),
   cafe('CAFE', '카페', '☕', Icons.coffee_outlined, Color(0xFFEFE0D2)),
-  meal('MEAL', '식사', '🍱', Icons.restaurant, Color(0xFFDDEFC4));
+  meal('MEAL', '식사', '🍱', Icons.restaurant, Color(0xFFDDEFC4)),
+  dessert('DESSERT', '디저트', '🍰', Icons.cake_outlined, Color(0xFFFCE1EC)),
+  salad('SALAD', '샐러드', '🥗', Icons.rice_bowl_outlined, Color(0xFFE2F3D9)),
+  sideDish(
+    'SIDE_DISH',
+    '반찬',
+    '🍲',
+    Icons.soup_kitchen_outlined,
+    Color(0xFFF5E6D3),
+  ),
+  produce('PRODUCE', '과일·채소', '🍎', Icons.eco_outlined, Color(0xFFFFE0DC));
 
   const ProductCategory(
     this.code,

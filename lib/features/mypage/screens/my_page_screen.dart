@@ -8,7 +8,7 @@ import 'package:mp_agency/features/favorite/screens/favorite_list_screen.dart';
 import 'package:mp_agency/features/mypage/models/damukeum_stats.dart';
 import 'package:mp_agency/features/mypage/screens/profile_screen.dart';
 import 'package:mp_agency/features/mypage/services/profile_service.dart';
-import 'package:mp_agency/features/notification/screens/notification_screen.dart';
+import 'package:mp_agency/features/notification/screens/notification_settings_screen.dart';
 import 'package:mp_agency/features/reservation/models/reservation.dart';
 import 'package:mp_agency/features/reservation/services/reservation_service.dart';
 import 'package:mp_agency/features/product/widgets/product_image.dart';
@@ -89,7 +89,7 @@ class MyPageScreen extends StatelessWidget {
               ],
               _MenuTile(
                 icon: Icons.person_outline_rounded,
-                label: '프로필·알림 설정',
+                label: '프로필 설정',
                 onTap: () => Navigator.of(context).push(
                   MaterialPageRoute(builder: (_) => const ProfileScreen()),
                 ),
@@ -104,11 +104,11 @@ class MyPageScreen extends StatelessWidget {
                 ),
               ),
               _MenuTile(
-                icon: Icons.notifications_none_rounded,
-                label: '알림',
+                icon: Icons.notifications_active_outlined,
+                label: '알림 설정',
                 onTap: () => Navigator.of(context).push(
                   MaterialPageRoute(
-                    builder: (_) => NotificationScreen(userId: user.uid),
+                    builder: (_) => const NotificationSettingsScreen(),
                   ),
                 ),
               ),
@@ -140,7 +140,7 @@ class _ProfileRow extends StatelessWidget {
           height: 52,
           alignment: Alignment.center,
           decoration: const BoxDecoration(
-            color: Color(0xFFFFEDE2),
+            color: AppColors.iconBg,
             shape: BoxShape.circle,
           ),
           child: Text(stats.grade.emoji, style: const TextStyle(fontSize: 26)),
@@ -180,7 +180,7 @@ class _ScoreCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: const Color(0xFF2F4A1A),
+        color: AppColors.forest,
         borderRadius: BorderRadius.circular(22),
       ),
       child: Column(
@@ -236,7 +236,7 @@ class _ScoreCard extends StatelessWidget {
           const SizedBox(height: 4),
           const Text(
             '수령 횟수 · 절약 금액 · 폐기 방지 · 제시간 수령으로 계산해요',
-            style: TextStyle(fontSize: 11, color: Colors.white54),
+            style: TextStyle(fontSize: 12, color: Colors.white70),
           ),
         ],
       ),
@@ -271,7 +271,7 @@ class _StatTile extends StatelessWidget {
           FittedBox(child: Text(value, style: AppFonts.display(size: 17))),
           Text(
             label,
-            style: const TextStyle(fontSize: 11, color: AppColors.subText),
+            style: const TextStyle(fontSize: 12, color: AppColors.subText),
           ),
         ],
       ),
@@ -307,7 +307,7 @@ class _GradeLadder extends StatelessWidget {
                       g.label,
                       textAlign: TextAlign.center,
                       style: AppFonts.display(
-                        size: 11,
+                        size: 12,
                         color: g == current
                             ? AppColors.deepGreen
                             : AppColors.text,
@@ -316,7 +316,7 @@ class _GradeLadder extends StatelessWidget {
                     Text(
                       '${g.minScore}점~',
                       style: const TextStyle(
-                        fontSize: 10,
+                        fontSize: 11,
                         color: AppColors.subText,
                       ),
                     ),
@@ -409,7 +409,7 @@ class _MenuTile extends StatelessWidget {
         width: 40,
         height: 40,
         decoration: const BoxDecoration(
-          color: Color(0xFFFFEDE2),
+          color: AppColors.iconBg,
           shape: BoxShape.circle,
         ),
         child: Icon(icon, color: AppColors.urgent, size: 20),
