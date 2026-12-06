@@ -52,3 +52,7 @@ app.*.map.json
 
 # Firebase CLI 배포 캐시
 .firebase/
+
+# 보안 규칙 테스트 도구 (npm install로 다시 받음)
+firestore-tests/node_modules/
+firestore-debug.log

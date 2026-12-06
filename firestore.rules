@@ -1,10 +1,14 @@
 rules_version = '2';
 
 // 다먹음 Firestore 보안 규칙
-// 학습·시연용 규칙이에요. 실제 서비스라면 재고 차감·알림 보내기 같은
-// "다른 사람 문서를 고치는 일"은 서버(Cloud Functions)로 옮기는 게 안전해요.
+//
+// 서버 프로그램(Cloud Functions) 없이 앱이 직접 데이터를 고치므로,
+// "누가 · 어떤 칸을 · 어떤 값으로" 바꿀 수 있는지를 여기서 최대한 좁혀 둡니다.
+// (재고 차감·알림 보내기를 서버로 옮기면 더 안전해집니다.)
 service cloud.firestore {
   match /databases/{database}/documents {
+
+    // ───────── 공통 도우미 ─────────
 
     function signedIn() {
       return request.auth != null;
@@ -14,54 +18,101 @@ service cloud.firestore {
       return signedIn() && request.auth.uid == uid;
     }
 
+    function doc(col, id) {
+      return get(/databases/$(database)/documents/$(col)/$(id));
+    }
+
     // 매장 주인 (주인이 없는 예시 매장이면 null)
     function storeOwner(storeId) {
-      return get(/databases/$(database)/documents/stores/$(storeId)).data.get('ownerId', null);
+      return doc('stores', storeId).data.get('ownerId', null);
     }
 
-    // 내 매장이거나, 아직 주인이 없는 예시 매장
-    function canManageStore(storeId) {
-      let owner = storeOwner(storeId);
-      return owner == request.auth.uid || owner == null;
+    // 시연용 예시 매장 ID (앱의 StoreService.sampleStores)
+    function isSampleStoreId(storeId) {
+      return storeId in ['s1', 's2', 's3', 's4', 's5', 's6', 's7', 's8'];
     }
 
-    // ① 회원 정보: 본인 문서만, 역할(role)은 가입 후 변경 불가
+    // 바뀐 칸
+    function changed() {
+      return request.resource.data.diff(resource.data).affectedKeys();
+    }
+
+    // ① 회원 정보: 본인 문서만. 역할은 가입 후 못 바꾸고, 상태는 "탈퇴"로만 바꿀 수 있음.
     match /users/{uid} {
       allow read: if isMe(uid);
       allow create: if isMe(uid)
-        && request.resource.data.role in ['CUSTOMER', 'SELLER'];
+        && request.resource.data.role in ['CUSTOMER', 'SELLER']
+        && request.resource.data.get('status', 'ACTIVE') == 'ACTIVE';
       allow update: if isMe(uid)
-        && request.resource.data.role == resource.data.role;
+        && request.resource.data.role == resource.data.role
+        && (request.resource.data.get('status', 'ACTIVE') == resource.data.get('status', 'ACTIVE')
+            || request.resource.data.status == 'WITHDRAWN');
       allow delete: if false;
     }
 
     // ② 매장: 누구나 보기(로그인 전 둘러보기 포함). 만들기·고치기는 주인만.
-    //    주인이 없는 예시 매장은 같은 이름으로 가입한 사장님이 맡을 수 있음.
+    //    주인 없는 매장은 예시 매장(s1~s8)만 만들 수 있고,
+    //    같은 매장명으로 가입한 사장님만 그 예시 매장을 맡을 수 있음.
     match /stores/{storeId} {
       allow read: if true;
       allow create: if signedIn()
         && (request.resource.data.ownerId == request.auth.uid
-            || request.resource.data.ownerId == null);
+            || (request.resource.data.get('ownerId', null) == null
+                && isSampleStoreId(storeId)));
       allow update: if signedIn()
-        && (resource.data.ownerId == request.auth.uid
-            || (resource.data.ownerId == null
-                && request.resource.data.ownerId == request.auth.uid));
+        && (resource.data.get('ownerId', null) == request.auth.uid
+            || (resource.data.get('ownerId', null) == null
+                && request.resource.data.ownerId == request.auth.uid
+                && changed().hasOnly(['ownerId', 'updatedAt'])
+                && doc('users', request.auth.uid).data.role == 'SELLER'
+                && doc('users', request.auth.uid).data.get('storeName', '') == resource.data.name));
       allow delete: if false;
     }
 
-    // ③ 상품: 누구나 보기(로그인 전 둘러보기 포함). 등록·수정은 매장 주인.
-    //    손님은 예약·취소할 때 재고(stockQuantity)·판매상태(status)만 바꿀 수 있음.
+    // ③ 상품: 누구나 보기. 등록·수정은 매장 주인(주인 없는 예시 매장은 예시 상품만).
+    //    손님은 예약·취소할 때 재고·판매상태만, 한 번에 조금씩, 앞뒤가 맞게 바꿀 수 있음.
     match /products/{productId} {
       allow read: if true;
+
+      function validPrices(d) {
+        return d.discountPrice >= 0
+          && d.discountPrice <= d.originalPrice
+          && d.stockQuantity >= 0;
+      }
+
+      // 내 매장 상품 (주인 없는 예시 매장이면 예시 상품만)
+      function canManage(storeId, isSample) {
+        let owner = storeOwner(storeId);
+        return owner == request.auth.uid || (owner == null && isSample == true);
+      }
+
+      // 예약(재고 -) · 취소(재고 +) 때 손님이 바꾸는 재고
+      function stockOnlyChange() {
+        let before = resource.data.stockQuantity;
+        let after = request.resource.data.stockQuantity;
+        let status = request.resource.data.status;
+        return changed().hasOnly(['stockQuantity', 'status', 'updatedAt'])
+          && after >= 0
+          && after <= resource.data.get('initialStock', before + 10)
+          && (after - before) <= 10 && (before - after) <= 10
+          && (
+            // 판매 중: 재고 0이면 품절, 남으면 판매중
+            (resource.data.status in ['ON_SALE', 'SOLD_OUT']
+              && ((after == 0 && status == 'SOLD_OUT') || (after > 0 && status == 'ON_SALE')))
+            // 사장님이 판매를 끝낸 뒤 손님이 취소: 재고만 돌려놓고 상태는 그대로
+            || (resource.data.status == 'ENDED' && status == 'ENDED' && after > before)
+          );
+      }
+
       allow create: if signedIn()
-        && canManageStore(request.resource.data.storeId)
-        && request.resource.data.discountPrice >= 0
-        && request.resource.data.stockQuantity >= 0;
+        && canManage(request.resource.data.storeId,
+                     request.resource.data.get('isSample', false))
+        && validPrices(request.resource.data);
       allow update: if signedIn() && (
-        canManageStore(resource.data.storeId)
-        || (request.resource.data.diff(resource.data).affectedKeys()
-              .hasOnly(['stockQuantity', 'status', 'updatedAt'])
-            && request.resource.data.stockQuantity >= 0)
+        (canManage(resource.data.storeId, resource.data.get('isSample', false))
+          && request.resource.data.storeId == resource.data.storeId
+          && validPrices(request.resource.data))
+        || stockOnlyChange()
       );
       // 삭제는 "주인 없는 예시 매장의, 판매가 끝난 예시 상품"만 (쌓인 시연 데이터 정리)
       allow delete: if signedIn()
@@ -70,21 +121,112 @@ service cloud.firestore {
         && resource.data.saleEndAt < request.time;
     }
 
-    // ④⑤ 예약 (예약 상품 정보 포함): 예약한 손님과 매장 주인만
+    // ④⑤ 예약: 예약한 손님과 매장 주인만.
+    //    만들 때 가격·매장 주인·재고가 실제 상품과 맞아야 하고,
+    //    만든 뒤에는 "상태"와 그에 딸린 시각·사유만 정해진 방향으로 바꿀 수 있음.
     match /reservations/{reservationId} {
-      allow read, update: if signedIn()
-        && (resource.data.userId == request.auth.uid
-            || resource.data.storeOwnerId == request.auth.uid);
+
+      function isBuyer() {
+        return resource.data.userId == request.auth.uid;
+      }
+
+      function isSeller() {
+        return resource.data.get('storeOwnerId', null) == request.auth.uid;
+      }
+
+      // 상태 관련 칸만 바뀜 (수량·가격·상품·손님·매장은 고정)
+      function statusFieldsOnly() {
+        return changed().hasOnly([
+          'status', 'cancelledAt', 'pickedUpAt', 'expiredAt',
+          'cancelReason', 'pickupReminded', 'updatedAt'
+        ]);
+      }
+
+      // 픽업 마감 시각 (픽업 종료가 없으면 판매 종료)
+      function deadline() {
+        let p = resource.data.product;
+        return p.get('pickupEndAt', null) != null ? p.pickupEndAt : p.saleEndAt;
+      }
+
+      // 마감이 지났는지 (기기 시계 차이 2분 허용)
+      function pastDeadline() {
+        return request.time > deadline() - duration.value(2, 'm');
+      }
+
+      function newStatus() {
+        return request.resource.data.status;
+      }
+
+      allow read: if signedIn() && (isBuyer() || isSeller());
+
       allow create: if signedIn()
-        && request.resource.data.userId == request.auth.uid;
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.status == 'RESERVED'
+        && request.resource.data.quantity > 0
+        && request.resource.data.quantity <= 10
+        && request.resource.data.get('pickedUpAt', null) == null
+        && request.resource.data.get('cancelledAt', null) == null
+        && request.resource.data.storeId == doc('products', request.resource.data.productId).data.storeId
+        && request.resource.data.get('storeOwnerId', null) == storeOwner(request.resource.data.storeId)
+        && request.resource.data.unitDiscountPrice == doc('products', request.resource.data.productId).data.discountPrice
+        && request.resource.data.unitOriginalPrice == doc('products', request.resource.data.productId).data.originalPrice;
+
+      allow update: if signedIn() && statusFieldsOnly() && (
+        // 픽업 대기 중일 때만 상태를 바꿈 (끝난 예약은 그대로)
+        (resource.data.status == 'RESERVED' && (
+          // 손님: 그대로 두기(마감 30분 전 알림 표시) · 취소 · 마감 뒤 노쇼 처리
+          (isBuyer() && (
+            (newStatus() == 'RESERVED' && !changed().hasAny(['pickedUpAt', 'cancelledAt', 'expiredAt']))
+            || (newStatus() == 'CANCELLED'
+                && request.resource.data.cancelReason in ['CUSTOMER_SIMPLE', 'PRODUCT_ISSUE', 'SYSTEM']
+                && !changed().hasAny(['pickedUpAt']))
+            || (newStatus() == 'EXPIRED' && pastDeadline() && !changed().hasAny(['pickedUpAt']))
+          ))
+          // 사장님: 수령 확인 · 판매자 사정 취소 · 마감 뒤 노쇼 처리
+          || (isSeller() && (
+            newStatus() == 'PICKED_UP'
+            || (newStatus() == 'CANCELLED' && request.resource.data.cancelReason == 'SELLER')
+            || (newStatus() == 'EXPIRED' && pastDeadline())
+            || newStatus() == 'RESERVED'
+          ))
+        ))
+      );
       allow delete: if false;
     }
 
-    // ⑦ 알림: 받는 사람만 보고 읽음 처리. 예약하면 사장님께 보내야 해서 만들기는 로그인한 누구나.
+    // ⑦ 알림: 받는 사람만 보고 읽음 처리.
+    //    보낼 수 있는 경우: 나에게 / 같은 예약의 손님↔사장님끼리 / 내 매장을 찜한 사람에게 새 상품 추천
     match /notifications/{notificationId} {
-      allow read, update: if signedIn()
-        && resource.data.userId == request.auth.uid;
-      allow create: if signedIn();
+      function to() {
+        return request.resource.data.userId;
+      }
+
+      function ref() {
+        return request.resource.data.get('referenceId', null);
+      }
+
+      function aboutOurReservation() {
+        let r = doc('reservations', ref()).data;
+        return (r.userId == request.auth.uid && r.get('storeOwnerId', null) == to())
+          || (r.get('storeOwnerId', null) == request.auth.uid && r.userId == to());
+      }
+
+      function recommendToFan() {
+        let p = doc('products', ref()).data;
+        return request.resource.data.type == 'RECOMMENDATION'
+          && storeOwner(p.storeId) == request.auth.uid
+          && exists(/databases/$(database)/documents/favorites/$(to() + '_' + p.storeId));
+      }
+
+      allow read: if signedIn() && resource.data.userId == request.auth.uid;
+      allow update: if signedIn()
+        && resource.data.userId == request.auth.uid
+        && changed().hasOnly(['isRead', 'readAt']);
+      allow create: if signedIn()
+        && request.resource.data.get('isRead', false) == false
+        && (to() == request.auth.uid
+            || (ref() != null && exists(/databases/$(database)/documents/reservations/$(ref())) && aboutOurReservation())
+            || (ref() != null && exists(/databases/$(database)/documents/products/$(ref())) && recommendToFan()));
       allow delete: if false;
     }
 
