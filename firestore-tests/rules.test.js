@@ -72,6 +72,28 @@ async function seed(fn) {
   await env.withSecurityRulesDisabled(async (ctx) => fn(ctx.firestore()));
 }
 
+/** 앱처럼 한 트랜잭션에서: 재고 줄이기 + 예약 만들기 */
+const reserveTx = (uid, id, data, stock = 3 - data.quantity, status = stock === 0 ? 'SOLD_OUT' : 'ON_SALE', pid = 'p1') => {
+  const f = db(uid);
+  return runTransaction(f, async (tx) => {
+    await tx.get(doc(f, 'products', pid));
+    tx.update(doc(f, 'products', pid), { stockQuantity: stock, status, lastReservationId: id });
+    tx.set(doc(f, 'reservations', id), data);
+  });
+};
+
+/** 앱처럼 한 트랜잭션에서: 예약 취소 + 재고 돌려놓기 */
+const cancelTx = (uid, id, stock, status = 'ON_SALE', fields = {}) => {
+  const f = db(uid);
+  return runTransaction(f, async (tx) => {
+    await tx.get(doc(f, 'products', 'p1'));
+    tx.update(doc(f, 'products', 'p1'), { stockQuantity: stock, status, lastReservationId: id });
+    tx.update(doc(f, 'reservations', id), {
+      status: 'CANCELLED', cancelReason: 'CUSTOMER_SIMPLE', cancelledAt: Timestamp.now(), ...fields,
+    });
+  });
+};
+
 beforeAll(async () => {
   env = await initializeTestEnvironment({
     projectId: 'demo-damukeum',
@@ -162,42 +184,72 @@ describe('상품', () => {
   test('⛔ 할인가가 정가보다 비싼 상품', async () => {
     await assertFails(setDoc(doc(db(SELLER), 'products', 'p5'), product({ discountPrice: 9999 })));
   });
-  test('✅ 손님 예약·취소 때 재고 바꾸기', async () => {
-    await assertSucceeds(updateDoc(doc(db(BUYER), 'products', 'p1'), { stockQuantity: 2, status: 'ON_SALE' }));
-    await assertSucceeds(updateDoc(doc(db(BUYER), 'products', 'p1'), { stockQuantity: 0, status: 'SOLD_OUT' }));
+  test('✅ 손님 예약·취소 때 재고 바꾸기 (예약과 같은 트랜잭션)', async () => {
+    await assertSucceeds(reserveTx(BUYER, 'r2', reservation({ quantity: 3 })));
+    await assertSucceeds(cancelTx(BUYER, 'r2', 3));
+  });
+  test('⛔ 예약 없이 남의 상품 재고만 바꾸기 (품절로 만들기 공격)', async () => {
+    await assertFails(updateDoc(doc(db(BUYER), 'products', 'p1'), { stockQuantity: 0, status: 'SOLD_OUT' }));
+    await assertFails(updateDoc(doc(db(BUYER), 'products', 'p1'), { stockQuantity: 4, status: 'ON_SALE' }));
+    // 이미 있는 예약 ID를 핑계로 대기
+    await assertFails(
+      updateDoc(doc(db(BUYER), 'products', 'p1'), { stockQuantity: 2, status: 'ON_SALE', lastReservationId: 'r1' }),
+    );
+    // 예약 취소 없이 재고 늘리기
+    await assertFails(
+      updateDoc(doc(db(BUYER), 'products', 'p1'), { stockQuantity: 4, status: 'ON_SALE', lastReservationId: 'r1' }),
+    );
+  });
+  test('⛔ 예약 수량보다 재고를 더 줄이기 · 취소 때 더 늘리기', async () => {
+    await assertFails(reserveTx(BUYER, 'r2', reservation({ quantity: 1 }), 0, 'SOLD_OUT'));
+    await assertFails(cancelTx(BUYER, 'r1', 5));
+  });
+  test('⛔ 다른 상품 예약을 핑계로 이 상품 재고 줄이기', async () => {
+    await seed((f) => setDoc(doc(f, 'products', 'p9'), product()));
+    const f = db(BUYER);
+    await assertFails(
+      runTransaction(f, async (tx) => {
+        await tx.get(doc(f, 'products', 'p9'));
+        tx.update(doc(f, 'products', 'p9'), { stockQuantity: 2, status: 'ON_SALE', lastReservationId: 'r2' });
+        tx.set(doc(f, 'reservations', 'r2'), reservation());
+      }),
+    );
   });
   test('⛔ 손님이 가격 바꾸기 · 재고 크게 바꾸기 · 상태 거짓말', async () => {
     await assertFails(updateDoc(doc(db(BUYER), 'products', 'p1'), { discountPrice: 0 }));
-    await assertFails(updateDoc(doc(db(BUYER), 'products', 'p1'), { stockQuantity: 999, status: 'ON_SALE' }));
-    await assertFails(updateDoc(doc(db(BUYER), 'products', 'p1'), { stockQuantity: 2, status: 'SOLD_OUT' }));
-    await assertFails(updateDoc(doc(db(BUYER), 'products', 'p1'), { stockQuantity: 2, status: 'ENDED' }));
+    await assertFails(reserveTx(BUYER, 'r2', reservation({ quantity: 1 }), 2, 'SOLD_OUT'));
+    await assertFails(reserveTx(BUYER, 'r3', reservation({ quantity: 1 }), 2, 'ENDED'));
   });
   test('✅ 판매 끝난 상품을 손님이 취소하면 재고만 돌려놓기', async () => {
     await seed((f) => updateDoc(doc(f, 'products', 'p1'), { status: 'ENDED', stockQuantity: 1 }));
-    await assertSucceeds(updateDoc(doc(db(BUYER), 'products', 'p1'), { stockQuantity: 2, status: 'ENDED' }));
-    await assertFails(updateDoc(doc(db(BUYER), 'products', 'p1'), { stockQuantity: 3, status: 'ON_SALE' }));
+    await assertFails(cancelTx(BUYER, 'r1', 2, 'ON_SALE'));
+    await assertSucceeds(cancelTx(BUYER, 'r1', 2, 'ENDED'));
   });
 });
 
 // ───────── 예약 ─────────
 describe('예약 만들기', () => {
   test('✅ 앱처럼 트랜잭션으로 예약 + 재고 차감', async () => {
-    const f = db(BUYER);
-    await assertSucceeds(
-      runTransaction(f, async (tx) => {
-        await tx.get(doc(f, 'products', 'p1'));
-        tx.update(doc(f, 'products', 'p1'), { stockQuantity: 2, status: 'ON_SALE' });
-        tx.set(doc(f, 'reservations', 'r2'), reservation());
-      }),
-    );
+    await assertSucceeds(reserveTx(BUYER, 'r2', reservation()));
+  });
+  test('⛔ 재고를 줄이지 않고 예약만 만들기', async () => {
+    await assertFails(setDoc(doc(db(BUYER), 'reservations', 'r2'), reservation()));
+  });
+  test('⛔ 판매 끝난·품절 상품 예약 · 남은 수량보다 많이 예약', async () => {
+    await seed((f) => updateDoc(doc(f, 'products', 'p1'), { saleEndAt: hoursFromNow(-1) }));
+    await assertFails(reserveTx(BUYER, 'r2', reservation()));
+    await seed((f) => updateDoc(doc(f, 'products', 'p1'), { saleEndAt: hoursFromNow(2), status: 'SOLD_OUT', stockQuantity: 0 }));
+    await assertFails(reserveTx(BUYER, 'r3', reservation(), 0, 'SOLD_OUT'));
+    await seed((f) => updateDoc(doc(f, 'products', 'p1'), { status: 'ON_SALE', stockQuantity: 3 }));
+    await assertFails(reserveTx(BUYER, 'r4', reservation({ quantity: 4 }), -1, 'SOLD_OUT'));
   });
   test('⛔ 가격을 싸게 바꿔서 예약 · 남의 이름으로 예약', async () => {
-    await assertFails(setDoc(doc(db(BUYER), 'reservations', 'r3'), reservation({ unitDiscountPrice: 10 })));
-    await assertFails(setDoc(doc(db(BUYER), 'reservations', 'r4'), reservation({ userId: OTHER_BUYER })));
+    await assertFails(reserveTx(BUYER, 'r3', reservation({ unitDiscountPrice: 10 })));
+    await assertFails(reserveTx(BUYER, 'r4', reservation({ userId: OTHER_BUYER })));
   });
   test('⛔ 사장님을 다른 사람으로 적기 · 처음부터 수령 완료로 만들기', async () => {
-    await assertFails(setDoc(doc(db(BUYER), 'reservations', 'r5'), reservation({ storeOwnerId: OTHER_SELLER })));
-    await assertFails(setDoc(doc(db(BUYER), 'reservations', 'r6'), reservation({ status: 'PICKED_UP' })));
+    await assertFails(reserveTx(BUYER, 'r5', reservation({ storeOwnerId: OTHER_SELLER })));
+    await assertFails(reserveTx(BUYER, 'r6', reservation({ status: 'PICKED_UP' })));
   });
 });
 
@@ -320,14 +372,14 @@ const onSite = (over = {}) =>
 
 describe('결제 방법 (매장 결제 · 카드 미리 결제)', () => {
   test('✅ 매장 결제 예약 · 카드 결제 예약 만들기', async () => {
-    await assertSucceeds(setDoc(doc(db(BUYER), 'reservations', 'pay1'), onSite()));
-    await assertSucceeds(setDoc(doc(db(BUYER), 'reservations', 'pay2'), card()));
+    await assertSucceeds(reserveTx(BUYER, 'pay1', onSite()));
+    await assertSucceeds(reserveTx(BUYER, 'pay2', card(), 1));
   });
   test('⛔ 매장 결제인데 결제 완료로 만들기 · 카드 결제인데 결제 전 · 처음부터 환불 완료', async () => {
-    await assertFails(setDoc(doc(db(BUYER), 'reservations', 'pay3'), onSite({ paymentStatus: 'PAID' })));
-    await assertFails(setDoc(doc(db(BUYER), 'reservations', 'pay4'), card({ paymentStatus: 'UNPAID' })));
-    await assertFails(setDoc(doc(db(BUYER), 'reservations', 'pay5'), card({ paymentStatus: 'REFUNDED' })));
-    await assertFails(setDoc(doc(db(BUYER), 'reservations', 'pay6'), card({ cardLabel: null })));
+    await assertFails(reserveTx(BUYER, 'pay3', onSite({ paymentStatus: 'PAID' })));
+    await assertFails(reserveTx(BUYER, 'pay4', card({ paymentStatus: 'UNPAID' })));
+    await assertFails(reserveTx(BUYER, 'pay5', card({ paymentStatus: 'REFUNDED' })));
+    await assertFails(reserveTx(BUYER, 'pay6', card({ cardLabel: null })));
   });
   test('✅ 카드 결제 · 상품 하자로 취소하면 환불 / ⛔ 단순 변심인데 환불', async () => {
     await seed(async (f) => {

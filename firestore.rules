@@ -88,15 +88,45 @@ service cloud.firestore {
         return owner == request.auth.uid || (owner == null && isSample == true);
       }
 
-      // 예약(재고 -) · 취소(재고 +) 때 손님이 바꾸는 재고
+      // 재고와 함께 적는 예약 ID (같은 트랜잭션에서 바뀌는 예약)
+      function rsvPath() {
+        return /databases/$(database)/documents/reservations/$(request.resource.data.lastReservationId);
+      }
+
+      // 이번 요청에서 이 상품 예약이 새로 생기고, 줄어든 재고 = 예약 수량
+      function reservedNow(q) {
+        let r = getAfter(rsvPath()).data;
+        return !exists(rsvPath()) && existsAfter(rsvPath())
+          && r.productId == productId
+          && r.userId == request.auth.uid
+          && r.status == 'RESERVED'
+          && r.quantity == q;
+      }
+
+      // 이번 요청에서 이 상품 예약이 "예약중 → 취소"가 되고, 늘어난 재고 = 예약 수량
+      function cancelledNow(q) {
+        let r = get(rsvPath()).data;
+        return exists(rsvPath())
+          && r.productId == productId
+          && r.status == 'RESERVED'
+          && r.quantity == q
+          && getAfter(rsvPath()).data.status == 'CANCELLED';
+      }
+
+      // 예약(재고 -) · 취소(재고 +) 때 손님이 바꾸는 재고.
+      // 반드시 같은 트랜잭션에서 예약이 생기거나 취소돼야 함 (예약 없이 남의 재고 건드리기 차단)
       function stockOnlyChange() {
         let before = resource.data.stockQuantity;
         let after = request.resource.data.stockQuantity;
         let status = request.resource.data.status;
-        return changed().hasOnly(['stockQuantity', 'status', 'updatedAt'])
+        return changed().hasOnly(['stockQuantity', 'status', 'updatedAt', 'lastReservationId'])
+          && request.resource.data.get('lastReservationId', '') is string
+          && request.resource.data.get('lastReservationId', '') != ''
           && after >= 0
           && after <= resource.data.get('initialStock', before + 10)
           && (after - before) <= 10 && (before - after) <= 10
+          && ((after < before && reservedNow(before - after))
+              || (after > before && cancelledNow(after - before)))
           && (
             // 판매 중: 재고 0이면 품절, 남으면 판매중
             (resource.data.status in ['ON_SALE', 'SOLD_OUT']
@@ -203,9 +233,21 @@ service cloud.firestore {
         return request.resource.data.status;
       }
 
+      // 같은 트랜잭션에서 판매 중인 상품의 재고를 예약 수량만큼 줄임
+      function stockTaken() {
+        let pid = request.resource.data.productId;
+        let before = doc('products', pid).data;
+        let after = getAfter(/databases/$(database)/documents/products/$(pid)).data;
+        return before.status == 'ON_SALE'
+          && before.saleEndAt > request.time
+          && after.stockQuantity == before.stockQuantity - request.resource.data.quantity
+          && after.get('lastReservationId', null) == reservationId;
+      }
+
       allow read: if signedIn() && (isBuyer() || isSeller());
 
       allow create: if signedIn()
+        && stockTaken()
         && request.resource.data.userId == request.auth.uid
         && request.resource.data.status == 'RESERVED'
         && request.resource.data.quantity > 0

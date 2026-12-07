@@ -269,6 +269,8 @@ class ReservationService {
           'stockQuantity': updated.stockQuantity,
           'status': updated.status.code,
           'updatedAt': FieldValue.serverTimestamp(),
+          // 보안 규칙이 이 예약과 재고 변화를 짝지어 확인
+          'lastReservationId': ref.id,
         });
         final r = build(ref.id, updated);
         tx.set(ref, {
@@ -373,6 +375,7 @@ class ReservationService {
             'stockQuantity': restored.stockQuantity,
             'status': restored.status.code,
             'updatedAt': FieldValue.serverTimestamp(),
+            'lastReservationId': r.id,
           });
         }
         tx.update(_col.doc(r.id), _statusFields(cancelled));
