@@ -11,6 +11,7 @@ import 'package:mp_agency/features/notification/services/notification_service.da
 import 'package:mp_agency/features/product/models/product.dart';
 import 'package:mp_agency/features/product/services/product_service.dart';
 import 'package:mp_agency/features/recommendation/services/behavior_service.dart';
+import 'package:mp_agency/features/reservation/models/no_show_policy.dart';
 import 'package:mp_agency/features/reservation/models/reservation.dart';
 import 'package:mp_agency/features/store/services/store_service.dart';
 
@@ -26,7 +27,8 @@ class ReservationException implements Exception {
 /// 예약 처리 (기능명세 RSV-001 예약, RSV-002 재고 검증, RSV-005 취소·환불,
 /// MRSV-001 예약 내역, MRSV-004 수령 확인, NOTI-001 픽업 기한 안내)
 ///
-/// 실제 결제 없이 "테스트 결제 완료"로 처리합니다.
+/// 결제 방법: 매장에서 결제(수령 확인 때 결제 완료) / 카드로 미리 결제.
+/// 카드 결제는 시연용이라 실제 돈이 나가지 않습니다 (PG 연동 전).
 ///
 /// Firestore 모드: reservations 컬렉션에서 "내 예약"과 "내 매장 예약"을
 /// 실시간 구독 ([bindRemote]). 예약·취소는 트랜잭션으로 재고와 함께 처리해서
@@ -155,15 +157,28 @@ class ReservationService {
 
   // ───────── 동작 ─────────
 
-  /// 상품 예약. 재고가 부족하면 [StockException].
+  /// 노쇼 제한 상태 (최근 30일 노쇼 횟수)
+  NoShowPolicy noShowPolicy(String userId, [DateTime? now]) =>
+      NoShowPolicy.of(myReservations(userId), now ?? DateTime.now());
+
+  /// 상품 예약. 재고가 부족하거나 노쇼로 예약이 제한되면 [StockException].
+  /// [paymentMethod]가 카드면 [cardLabel] 카드로 미리 결제(시연용).
   Future<Reservation> reserve({
     required String userId,
     required Product product,
     required int quantity,
+    PaymentMethod paymentMethod = PaymentMethod.onSite,
+    String? cardLabel,
   }) async {
     if (quantity < 1) throw const StockException('수량을 1개 이상 선택해 주세요.');
 
     final now = DateTime.now();
+    final policy = noShowPolicy(userId, now);
+    if (policy.blocked) throw StockException(policy.message(now)!);
+    if (paymentMethod == PaymentMethod.card && cardLabel == null) {
+      throw const StockException('결제할 카드를 골라 주세요.');
+    }
+    final prepaid = paymentMethod == PaymentMethod.card;
     final code = (1000 + _random.nextInt(9000)).toString();
     final mmdd =
         '${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}';
@@ -177,6 +192,10 @@ class ReservationService {
       unitOriginalPrice: product.originalPrice,
       unitDiscountPrice: product.discountPrice,
       reservedAt: now,
+      paymentMethod: paymentMethod,
+      paymentStatus: prepaid ? PaymentStatus.paid : PaymentStatus.unpaid,
+      cardLabel: prepaid ? cardLabel : null,
+      paidAt: prepaid ? now : null,
     );
 
     final Reservation reservation;
@@ -201,14 +220,16 @@ class ReservationService {
       title: '예약 완료! 이건 오늘 다먹음.',
       message:
           '${product.storeName} ${product.name} $quantity개 · '
-          '${formatClock(product.pickupDeadline)}까지 픽업해 주세요. (픽업 번호 $code)',
+          '${formatClock(product.pickupDeadline)}까지 픽업해 주세요. (픽업 번호 $code) · '
+          '${prepaid ? '${formatWon(reservation.totalPrice)} 카드 결제 완료' : '매장에서 ${formatWon(reservation.totalPrice)} 결제'}',
       referenceId: reservation.id,
     );
     _notifyOwner(
       product,
       NotificationType.newReservation,
       '새 예약이 들어왔어요',
-      '${product.name} $quantity개 · 픽업 번호 $code',
+      '${product.name} $quantity개 · 픽업 번호 $code · '
+          '${prepaid ? '카드 결제 완료' : '매장에서 ${formatWon(reservation.totalPrice)} 받기'}',
       reservation.id,
     );
 
@@ -276,11 +297,15 @@ class ReservationService {
     'expiredAt': AppData.ts(r.expiredAt),
     'cancelReason': r.cancelReason?.code,
     'pickupReminded': r.pickupReminded,
+    'paymentStatus': r.paymentStatus.code,
+    'paidAt': AppData.ts(r.paidAt),
+    'refundedAt': AppData.ts(r.refundedAt),
     'updatedAt': FieldValue.serverTimestamp(),
   };
 
   /// 구매자 예약 취소 (RSV-005). 재고를 되돌림.
-  /// 환불: 단순 변심 → 환불 불가, 상품 하자·정보 불일치 → 전액 환불.
+  /// 카드로 미리 결제한 경우 환불: 단순 변심 → 환불 불가, 상품 하자 → 전액 환불.
+  /// 매장 결제는 아직 낸 돈이 없어서 환불할 것도 없음.
   Future<Reservation> cancel(
     String reservationId, {
     CancelReason reason = CancelReason.customerSimple,
@@ -313,7 +338,7 @@ class ReservationService {
       title: '매장 사정으로 예약이 취소됐어요',
       message:
           '${r.product.storeName} ${r.product.name} ${r.quantity}개 · '
-          '${formatWon(r.totalPrice)} 전액 환불돼요. 죄송해요!',
+          '${r.prepaid ? '${formatWon(r.totalPrice)} 전액 환불돼요.' : '매장 결제 전이라 낼 돈은 없어요.'} 죄송해요!',
       referenceId: r.id,
     );
     _changes.add(null);
@@ -321,10 +346,14 @@ class ReservationService {
   }
 
   Reservation _cancel(Reservation r, CancelReason reason) {
+    final now = DateTime.now();
+    final refund = r.refundFor(reason) > 0;
     final cancelled = r.copyWith(
       status: ReservationStatus.cancelled,
-      cancelledAt: DateTime.now(),
+      cancelledAt: now,
       cancelReason: reason,
+      paymentStatus: refund ? PaymentStatus.refunded : null,
+      refundedAt: refund ? now : null,
     );
     if (!AppData.useFirestore) {
       _replace(cancelled);
@@ -384,7 +413,7 @@ class ReservationService {
           title: '픽업 시간이 지났어요',
           message:
               '${r.product.storeName} ${r.product.name} 예약이 만료됐어요. '
-              '노쇼는 환불이 어려워요.',
+              '${r.prepaid ? '노쇼는 결제 금액이 환불되지 않아요.' : '최근 30일 노쇼가 ${NoShowPolicy.limit}번이 되면 7일 동안 예약할 수 없어요.'}',
           referenceId: r.id,
         );
         _notifyOwner(
@@ -430,9 +459,15 @@ class ReservationService {
     }
     await Future<void>.delayed(const Duration(milliseconds: 400));
 
+    final now = DateTime.now();
     final done = r.copyWith(
       status: ReservationStatus.pickedUp,
-      pickedUpAt: DateTime.now(),
+      pickedUpAt: now,
+      // 매장 결제: 받아 갈 때 매장에서 결제 완료
+      paymentStatus: r.paymentStatus == PaymentStatus.unpaid
+          ? PaymentStatus.paid
+          : null,
+      paidAt: r.paymentStatus == PaymentStatus.unpaid ? now : null,
     );
     _replace(done);
 

@@ -6,13 +6,12 @@ import 'package:mp_agency/core/theme/app_theme.dart';
 import 'package:mp_agency/core/utils/formatters.dart';
 import 'package:mp_agency/features/product/models/product.dart';
 import 'package:mp_agency/features/product/widgets/pickup_info_card.dart';
-import 'package:mp_agency/features/product/services/product_service.dart';
 import 'package:mp_agency/features/product/widgets/quantity_selector.dart';
 import 'package:mp_agency/features/recommendation/services/behavior_service.dart';
+import 'package:mp_agency/features/review/widgets/store_reviews_section.dart';
 import 'package:mp_agency/features/store/screens/store_screen.dart';
-import 'package:mp_agency/features/reservation/screens/reservation_complete_screen.dart';
+import 'package:mp_agency/features/payment/screens/checkout_screen.dart';
 import 'package:mp_agency/features/reservation/services/reservation_service.dart';
-import 'package:mp_agency/features/reservation/widgets/reserve_confirm_sheet.dart';
 import 'package:mp_agency/features/product/widgets/product_image.dart';
 import 'package:mp_agency/features/product/widgets/food_placeholder.dart';
 
@@ -74,34 +73,44 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
 
   Future<void> _reserve() async {
     if (!requireLogin(context, widget.userId, '예약하려면')) return;
-    final ok = await showReserveConfirmSheet(
-      context,
-      product: _p,
-      quantity: _quantity,
-    );
-    if (!ok || !mounted) return;
-
-    setState(() => _reserving = true);
-    try {
-      final reservation = await ReservationService.instance.reserve(
-        userId: widget.userId,
-        product: _p,
-        quantity: _quantity,
-      );
-      if (!mounted) return;
-      // 상세 화면을 예약 완료 화면으로 교체 (뒤로가기 시 상세로 돌아오지 않게)
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute(
-          builder: (_) => ReservationCompleteScreen(reservation: reservation),
+    // 노쇼가 쌓여 예약이 제한된 상태면 안내만
+    final now = DateTime.now();
+    final policy = ReservationService.instance.noShowPolicy(widget.userId, now);
+    if (policy.blocked) {
+      await showDialog<void>(
+        context: context,
+        builder: (_) => AlertDialog(
+          backgroundColor: AppColors.cream,
+          title: Text('지금은 예약할 수 없어요', style: AppFonts.display(size: 20)),
+          content: Text(
+            '${policy.message(now)}\n\n'
+            '픽업하지 않은 음식은 결국 버려져요. 제한이 풀리면 다시 구하러 와 주세요! 🌱',
+            style: const TextStyle(height: 1.5),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('알겠어요'),
+            ),
+          ],
         ),
       );
-    } on StockException catch (e) {
-      if (!mounted) return;
-      setState(() => _reserving = false);
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text('예약하지 못했어요. ${e.message}')));
+      return;
     }
+    if (!mounted) return;
+    // 주문·결제 화면: 결제수단 선택 → 동의 → 결제 진행 → 예약 완료
+    setState(() => _reserving = true);
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => CheckoutScreen(
+          userId: widget.userId,
+          product: _p,
+          quantity: _quantity,
+          warning: policy.warning ? policy.message(now) : null,
+        ),
+      ),
+    );
+    if (mounted) setState(() => _reserving = false);
   }
 
   @override
@@ -126,14 +135,17 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
             onOpenStore: _openStore,
           ),
           const SizedBox(height: 8),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              onPressed: _openStore,
-              style: TextButton.styleFrom(foregroundColor: AppColors.text),
-              icon: const Icon(Icons.storefront_outlined, size: 18),
-              label: Text('${_p.storeName}의 다른 음식 보기 ›'),
-            ),
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              TextButton.icon(
+                onPressed: _openStore,
+                style: TextButton.styleFrom(foregroundColor: AppColors.text),
+                icon: const Icon(Icons.storefront_outlined, size: 18),
+                label: Text('${_p.storeName}의 다른 음식·후기 보기 ›'),
+              ),
+              StoreRatingBadge(storeId: _p.storeId),
+            ],
           ),
           const SizedBox(height: 16),
           Row(

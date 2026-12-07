@@ -6,6 +6,7 @@ import 'package:mp_agency/features/mypage/models/damukeum_stats.dart';
 import 'package:mp_agency/features/navigation/screens/buyer_main_screen.dart';
 import 'package:mp_agency/features/reservation/models/reservation.dart';
 import 'package:mp_agency/features/reservation/services/reservation_service.dart';
+import 'package:mp_agency/features/review/widgets/my_review_panel.dart';
 
 /// 수령 완료: "살렸다. 그리고 다먹었다." (기능명세 ECO-001 다먹음 기록)
 class PickupCompleteScreen extends StatelessWidget {
@@ -145,6 +146,8 @@ class PickupCompleteScreen extends StatelessWidget {
               ],
             ),
           ),
+          const SizedBox(height: 14),
+          MyReviewPanel(reservation: r),
         ],
       ),
       bottomNavigationBar: SafeArea(

@@ -1,5 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import 'package:mp_agency/features/payment/models/payment_card.dart';
+
 /// 사용자 역할: 음식을 사는 구매자 / 음식을 파는 사업자
 enum UserRole {
   customer('CUSTOMER', '구매자'),
@@ -28,6 +30,7 @@ class AppUser {
     required this.role,
     this.storeName,
     this.status = 'ACTIVE',
+    this.paymentCards = const [],
   });
 
   final String uid;
@@ -40,6 +43,9 @@ class AppUser {
 
   /// 계정 상태 (users.status): ACTIVE · WITHDRAWN
   final String status;
+
+  /// 등록한 결제 카드 (users.paymentCards, 시연용)
+  final List<PaymentCard> paymentCards;
 
   bool get isWithdrawn => status == 'WITHDRAWN';
 
@@ -56,13 +62,18 @@ class AppUser {
 
   static bool isGuestId(String userId) => userId == guestUid;
 
-  AppUser copyWith({String? nickname, String? status}) => AppUser(
+  AppUser copyWith({
+    String? nickname,
+    String? status,
+    List<PaymentCard>? paymentCards,
+  }) => AppUser(
     uid: uid,
     email: email,
     nickname: nickname ?? this.nickname,
     role: role,
     storeName: storeName,
     status: status ?? this.status,
+    paymentCards: paymentCards ?? this.paymentCards,
   );
 
   bool get isSeller => role == UserRole.seller;
@@ -76,6 +87,10 @@ class AppUser {
       role: UserRole.fromCode(data['role'] as String?),
       storeName: data['storeName'] as String?,
       status: data['status'] as String? ?? 'ACTIVE',
+      paymentCards: [
+        for (final c in data['paymentCards'] as List? ?? const [])
+          if (c is Map) PaymentCard.fromMap(Map<String, dynamic>.from(c)),
+      ],
     );
   }
 

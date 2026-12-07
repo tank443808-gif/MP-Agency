@@ -3,14 +3,29 @@ import 'package:flutter/material.dart';
 import 'package:mp_agency/core/theme/app_theme.dart';
 import 'package:mp_agency/features/auth/models/app_user.dart';
 import 'package:mp_agency/features/auth/screens/login_screen.dart';
+import 'package:mp_agency/features/auth/services/auth_service.dart';
+import 'package:mp_agency/features/mypage/screens/change_password_screen.dart';
 import 'package:mp_agency/features/mypage/services/profile_service.dart';
 import 'package:mp_agency/features/notification/screens/notification_settings_screen.dart';
 import 'package:mp_agency/features/notification/services/notification_service.dart';
 
 /// 프로필·설정 (기능명세 MY-001 사용자 정보 및 설정 관리)
-/// 닉네임 수정 · 알림 설정으로 이동 · 회원 탈퇴
+/// 닉네임 수정 · 비밀번호 변경 · 알림 설정으로 이동 · 회원 탈퇴
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
+
+  /// 로그인 방법: 이메일 계정이면 비밀번호를 바꿀 수 있고,
+  /// 구글·애플 간편 로그인이면 비밀번호가 없음.
+  /// (Firebase가 없는 미리보기·테스트에서는 이메일 계정으로 봄)
+  static ({bool usesPassword, String? social}) _signInKind() {
+    try {
+      final a = AuthService.instance;
+      final social = a.socialProviderName;
+      return (usesPassword: social == null || a.usesPassword, social: social);
+    } catch (_) {
+      return (usesPassword: true, social: null);
+    }
+  }
 
   Future<void> _editNickname(BuildContext context, AppUser user) async {
     final controller = TextEditingController(text: user.nickname);
@@ -125,6 +140,23 @@ class ProfileScreen extends StatelessWidget {
                 onTap: () => _editNickname(context, user),
               ),
               _Tile(label: '이메일', value: user.email),
+              if (_signInKind() case final kind)
+                kind.usesPassword
+                    ? _Tile(
+                        label: '비밀번호',
+                        value: '••••••••',
+                        action: '변경',
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) =>
+                                ChangePasswordScreen(email: user.email),
+                          ),
+                        ),
+                      )
+                    : _Tile(
+                        label: '로그인 방법',
+                        value: '${kind.social} 간편 로그인 (비밀번호 없음)',
+                      ),
               _Tile(
                 label: '회원 유형',
                 value: user.isSeller

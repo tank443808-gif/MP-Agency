@@ -4,6 +4,7 @@ import 'package:mp_agency/core/utils/korean.dart';
 import 'package:mp_agency/core/theme/app_theme.dart';
 import 'package:mp_agency/core/utils/formatters.dart';
 import 'package:mp_agency/features/product/widgets/product_card.dart';
+import 'package:mp_agency/features/reservation/models/no_show_policy.dart';
 import 'package:mp_agency/features/reservation/models/reservation.dart';
 import 'package:mp_agency/features/reservation/widgets/reservation_status_chip.dart';
 
@@ -137,26 +138,45 @@ class ReservationTicketCard extends StatelessWidget {
               Text(formatWon(r.totalPrice), style: AppFonts.display(size: 22)),
             ],
           ),
-          const Align(
-            alignment: Alignment.centerRight,
-            child: Text(
-              '테스트 결제 · 실제 결제 없음',
-              style: TextStyle(fontSize: 12, color: AppColors.subText),
-            ),
+          const SizedBox(height: 4),
+          _Row(label: '결제 방법', value: r.paymentLabel),
+          _Row(
+            label: '결제 상태',
+            value: switch (r.paymentStatus) {
+              PaymentStatus.unpaid when !r.prepaid =>
+                r.status == ReservationStatus.reserved
+                    ? '받을 때 매장에서 결제'
+                    : '결제 안 함',
+              PaymentStatus.unpaid => '결제 전',
+              PaymentStatus.paid => '결제 완료',
+              PaymentStatus.refunded => '${formatWon(r.totalPrice)} 환불 완료',
+            },
+            valueColor: switch (r.paymentStatus) {
+              PaymentStatus.paid ||
+              PaymentStatus.refunded => AppColors.deepGreen,
+              PaymentStatus.unpaid => AppColors.text,
+            },
           ),
+          if (r.prepaid)
+            const Align(
+              alignment: Alignment.centerRight,
+              child: Text(
+                '시연용 결제 · 실제로 돈이 나가지 않아요',
+                style: TextStyle(fontSize: 11, color: AppColors.subText),
+              ),
+            ),
           // 취소·노쇼면 사유와 환불 안내 (RSV-005)
           if (_reasonOf(r) != null) ...[
             const SizedBox(height: 8),
             _Row(label: '취소 사유', value: _reasonOf(r)!.label),
-            _Row(
-              label: '환불',
-              value: _reasonOf(r)!.fullRefund
-                  ? '${formatWon(r.totalPrice)} 전액 환불'
-                  : '환불 불가',
-              valueColor: _reasonOf(r)!.fullRefund
-                  ? AppColors.deepGreen
-                  : AppColors.urgent,
-            ),
+            if (r.prepaid)
+              _Row(
+                label: '환불',
+                value: r.refundText(_reasonOf(r)!),
+                valueColor: _reasonOf(r)!.fullRefund
+                    ? AppColors.deepGreen
+                    : AppColors.urgent,
+              ),
           ],
         ],
       ),
@@ -228,7 +248,11 @@ class PickupChecklist extends StatelessWidget {
     final items = [
       '${formatClock(reservation.pickupDeadline)}까지 매장에 방문해 주세요.',
       '매장에서 픽업 번호 ${withObject(reservation.pickupCode)} 말해 주세요.',
-      '픽업 시간이 지나면 예약이 취소되고 환불이 어려워요.',
+      if (reservation.prepaid)
+        '픽업 시간이 지나면 예약이 만료되고 결제 금액은 환불되지 않아요.'
+      else
+        '받을 때 매장에서 ${formatWon(reservation.totalPrice)}을 결제해 주세요. '
+            '픽업을 ${NoShowPolicy.limit}번 놓치면 7일 동안 예약할 수 없어요.',
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

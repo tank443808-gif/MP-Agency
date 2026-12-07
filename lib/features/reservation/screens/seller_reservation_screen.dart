@@ -210,7 +210,8 @@ class _SellerReservationTile extends StatelessWidget {
                   style: AppFonts.display(size: 15),
                 ),
                 Text(
-                  '${formatWon(r.totalPrice)} · ${formatClock(r.reservedAt, now: now)} 예약',
+                  '${formatWon(r.totalPrice)} · ${r.prepaid ? '카드 결제 완료' : '매장 결제'} · '
+                  '${formatClock(r.reservedAt, now: now)} 예약',
                   style: const TextStyle(
                     fontSize: 12,
                     color: AppColors.subText,
@@ -278,6 +279,26 @@ class _CodeDialogState extends State<_CodeDialog> {
           Text(
             '${r.product.name} ${r.quantity}개\n손님이 말하는 4자리 번호를 입력해 주세요.',
             style: const TextStyle(height: 1.5),
+          ),
+          const SizedBox(height: 8),
+          // 결제 안내: 미리 결제했는지, 매장에서 받아야 하는지
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: r.prepaid ? AppColors.paleGreen : AppColors.peach,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Text(
+              r.prepaid
+                  ? '💳 카드로 미리 결제했어요 (${formatWon(r.totalPrice)})'
+                  : '💵 매장에서 ${formatWon(r.totalPrice)}을 받아 주세요',
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w800,
+                color: r.prepaid ? AppColors.deepGreen : AppColors.urgent,
+              ),
+            ),
           ),
           const SizedBox(height: 12),
           TextField(

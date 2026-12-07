@@ -38,6 +38,7 @@ service cloud.firestore {
     }
 
     // ① 회원 정보: 본인 문서만. 역할은 가입 후 못 바꾸고, 상태는 "탈퇴"로만 바꿀 수 있음.
+    //    등록 카드(시연용: 카드사·끝 4자리)는 5개까지.
     match /users/{uid} {
       allow read: if isMe(uid);
       allow create: if isMe(uid)
@@ -46,7 +47,8 @@ service cloud.firestore {
       allow update: if isMe(uid)
         && request.resource.data.role == resource.data.role
         && (request.resource.data.get('status', 'ACTIVE') == resource.data.get('status', 'ACTIVE')
-            || request.resource.data.status == 'WITHDRAWN');
+            || request.resource.data.status == 'WITHDRAWN')
+        && request.resource.data.get('paymentCards', []).size() <= 5;
       allow delete: if false;
     }
 
@@ -134,12 +136,56 @@ service cloud.firestore {
         return resource.data.get('storeOwnerId', null) == request.auth.uid;
       }
 
-      // 상태 관련 칸만 바뀜 (수량·가격·상품·손님·매장은 고정)
+      // 상태 관련 칸만 바뀜 (수량·가격·상품·손님·매장·결제 방법은 고정)
       function statusFieldsOnly() {
         return changed().hasOnly([
           'status', 'cancelledAt', 'pickedUpAt', 'expiredAt',
-          'cancelReason', 'pickupReminded', 'updatedAt'
+          'cancelReason', 'pickupReminded', 'updatedAt',
+          'paymentStatus', 'paidAt', 'refundedAt'
         ]);
+      }
+
+      // ── 결제 상태 ──
+      // 매장에서 결제(ON_SITE): 결제 전(UNPAID) → 사장님 수령 확인 때 결제 완료(PAID)
+      // 카드로 미리 결제(CARD): 예약 때 결제 완료(PAID) → 환불 대상 취소면 환불(REFUNDED)
+      function payBefore() {
+        return resource.data.get('paymentStatus', 'UNPAID');
+      }
+
+      function payAfter() {
+        return request.resource.data.get('paymentStatus', 'UNPAID');
+      }
+
+      // 결제 칸이 그대로 (결제 칸이 없던 예전 예약에 기본값을 채우는 것도 그대로로 봄)
+      function payUnchanged() {
+        return payAfter() == payBefore()
+          && request.resource.data.get('paidAt', null) == resource.data.get('paidAt', null)
+          && request.resource.data.get('refundedAt', null) == resource.data.get('refundedAt', null);
+      }
+
+      // 미리 결제한 돈 돌려주기
+      function refund() {
+        return payBefore() == 'PAID' && payAfter() == 'REFUNDED'
+          && resource.data.get('paymentMethod', 'ON_SITE') == 'CARD'
+          && changed().hasOnly(['status', 'cancelledAt', 'cancelReason', 'updatedAt',
+                                'paymentStatus', 'refundedAt']);
+      }
+
+      // 매장 결제를 받음 (수령 확인 때)
+      function collectOnSite() {
+        return payBefore() == 'UNPAID' && payAfter() == 'PAID'
+          && resource.data.get('paymentMethod', 'ON_SITE') == 'ON_SITE'
+          && request.resource.data.get('refundedAt', null) == null;
+      }
+
+      // 만들 때 결제 상태: 카드면 결제 완료, 매장 결제면 결제 전
+      function validNewPayment() {
+        let d = request.resource.data;
+        let method = d.get('paymentMethod', 'ON_SITE');
+        return (method == 'CARD' && d.get('paymentStatus', null) == 'PAID'
+                && d.get('cardLabel', null) is string)
+          || (method == 'ON_SITE' && d.get('paymentStatus', 'UNPAID') == 'UNPAID'
+                && d.get('paidAt', null) == null);
       }
 
       // 픽업 마감 시각 (픽업 종료가 없으면 판매 종료)
@@ -166,6 +212,8 @@ service cloud.firestore {
         && request.resource.data.quantity <= 10
         && request.resource.data.get('pickedUpAt', null) == null
         && request.resource.data.get('cancelledAt', null) == null
+        && request.resource.data.get('refundedAt', null) == null
+        && validNewPayment()
         && request.resource.data.storeId == doc('products', request.resource.data.productId).data.storeId
         && request.resource.data.get('storeOwnerId', null) == storeOwner(request.resource.data.storeId)
         && request.resource.data.unitDiscountPrice == doc('products', request.resource.data.productId).data.discountPrice
@@ -176,18 +224,24 @@ service cloud.firestore {
         (resource.data.status == 'RESERVED' && (
           // 손님: 그대로 두기(마감 30분 전 알림 표시) · 취소 · 마감 뒤 노쇼 처리
           (isBuyer() && (
-            (newStatus() == 'RESERVED' && !changed().hasAny(['pickedUpAt', 'cancelledAt', 'expiredAt']))
+            (newStatus() == 'RESERVED' && payUnchanged()
+              && !changed().hasAny(['pickedUpAt', 'cancelledAt', 'expiredAt']))
             || (newStatus() == 'CANCELLED'
                 && request.resource.data.cancelReason in ['CUSTOMER_SIMPLE', 'PRODUCT_ISSUE', 'SYSTEM']
+                && !changed().hasAny(['pickedUpAt'])
+                // 환불은 상품 하자·시스템 오류일 때만 (단순 변심은 환불 없음)
+                && (payUnchanged()
+                    || (refund() && request.resource.data.cancelReason in ['PRODUCT_ISSUE', 'SYSTEM'])))
+            || (newStatus() == 'EXPIRED' && pastDeadline() && payUnchanged()
                 && !changed().hasAny(['pickedUpAt']))
-            || (newStatus() == 'EXPIRED' && pastDeadline() && !changed().hasAny(['pickedUpAt']))
           ))
           // 사장님: 수령 확인 · 판매자 사정 취소 · 마감 뒤 노쇼 처리
           || (isSeller() && (
-            newStatus() == 'PICKED_UP'
-            || (newStatus() == 'CANCELLED' && request.resource.data.cancelReason == 'SELLER')
-            || (newStatus() == 'EXPIRED' && pastDeadline())
-            || newStatus() == 'RESERVED'
+            (newStatus() == 'PICKED_UP' && (payUnchanged() || collectOnSite()))
+            || (newStatus() == 'CANCELLED' && request.resource.data.cancelReason == 'SELLER'
+                && (payUnchanged() || refund()))
+            || (newStatus() == 'EXPIRED' && pastDeadline() && payUnchanged())
+            || (newStatus() == 'RESERVED' && payUnchanged())
           ))
         ))
       );
@@ -228,6 +282,35 @@ service cloud.firestore {
             || (ref() != null && exists(/databases/$(database)/documents/reservations/$(ref())) && aboutOurReservation())
             || (ref() != null && exists(/databases/$(database)/documents/products/$(ref())) && recommendToFan()));
       allow delete: if false;
+    }
+
+    // ⑧ 후기: 누구나 보기. 음식을 받아 간(수령 완료) 본인 예약에만, 예약 1건당 1개.
+    //    문서 ID = 예약 ID. 별점 1~5, 내용 300자 이하. 고치기는 별점·내용만, 지우기는 본인만.
+    match /reviews/{reviewId} {
+      function validReview(d) {
+        return d.rating is int && d.rating >= 1 && d.rating <= 5
+          && d.content is string && d.content.size() <= 300;
+      }
+
+      allow read: if true;
+      allow create: if signedIn()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.keys().hasOnly([
+             'userId', 'nickname', 'storeId', 'productId', 'productName',
+             'rating', 'content', 'createdAt', 'updatedAt'])
+        && request.resource.data.nickname is string
+        && request.resource.data.nickname.size() <= 20
+        && validReview(request.resource.data)
+        && exists(/databases/$(database)/documents/reservations/$(reviewId))
+        && doc('reservations', reviewId).data.userId == request.auth.uid
+        && doc('reservations', reviewId).data.status == 'PICKED_UP'
+        && doc('reservations', reviewId).data.storeId == request.resource.data.storeId
+        && doc('reservations', reviewId).data.productId == request.resource.data.productId;
+      allow update: if signedIn()
+        && resource.data.userId == request.auth.uid
+        && changed().hasOnly(['rating', 'content', 'updatedAt'])
+        && validReview(request.resource.data);
+      allow delete: if signedIn() && resource.data.userId == request.auth.uid;
     }
 
     // 찜: 본인 찜만 만들고 지움. 사장님이 새 상품 추천 알림을 보내려면

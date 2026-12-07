@@ -50,3 +50,17 @@ String formatTimeRange(DateTime? start, DateTime end, {DateTime? now}) {
   // 같은 날이면 끝 시각은 "19:30"만
   return '${formatClock(start, now: now)} ~ ${sameDay ? e.split(' ').last : e}';
 }
+
+/// 날짜: 오늘 · 어제 · 12월 6일 (해가 다르면 2025.12.6)
+String formatDate(DateTime t, {DateTime? now}) {
+  final base = now ?? DateTime.now();
+  final diff = DateTime(
+    base.year,
+    base.month,
+    base.day,
+  ).difference(DateTime(t.year, t.month, t.day)).inDays;
+  if (diff == 0) return '오늘';
+  if (diff == 1) return '어제';
+  if (t.year != base.year) return '${t.year}.${t.month}.${t.day}';
+  return '${t.month}월 ${t.day}일';
+}

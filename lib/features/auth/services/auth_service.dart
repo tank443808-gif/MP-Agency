@@ -193,8 +193,57 @@ class AuthService {
     return user;
   }
 
-  Future<void> sendPasswordReset(String email) =>
-      _auth.sendPasswordResetEmail(email: email);
+  /// 비밀번호 재설정 메일 보내기 (메일은 한국어로)
+  ///
+  /// 보안상 가입하지 않은 이메일이어도 오류를 내지 않음
+  /// (다른 사람이 가입 여부를 알아내지 못하게).
+  Future<void> sendPasswordReset(String email) async {
+    await _auth.setLanguageCode('ko');
+    await _auth.sendPasswordResetEmail(email: email.trim());
+  }
+
+  /// 이메일·비밀번호로 가입한 계정인지 (구글·애플 간편 로그인은 비밀번호가 없음)
+  bool get usesPassword =>
+      _auth.currentUser?.providerData.any((p) => p.providerId == 'password') ??
+      false;
+
+  /// 간편 로그인 이름 (예: Google). 이메일 계정이면 null.
+  String? get socialProviderName {
+    for (final p in _auth.currentUser?.providerData ?? const <UserInfo>[]) {
+      if (p.providerId == 'google.com') return 'Google';
+      if (p.providerId == 'apple.com') return 'Apple';
+    }
+    return null;
+  }
+
+  /// 비밀번호 바꾸기: 현재 비밀번호로 본인 확인 후 새 비밀번호로 변경
+  Future<void> changePassword({
+    required String current,
+    required String next,
+  }) async {
+    final user = _auth.currentUser;
+    final email = user?.email;
+    if (user == null || email == null) {
+      throw const AuthFailure('로그인 정보가 없어요. 다시 로그인해 주세요.');
+    }
+    if (!usesPassword) {
+      throw AuthFailure(
+        '${socialProviderName ?? '간편 로그인'} 계정은 비밀번호가 없어요. '
+        '${socialProviderName ?? '해당 서비스'}에서 관리해 주세요.',
+      );
+    }
+    try {
+      await user.reauthenticateWithCredential(
+        EmailAuthProvider.credential(email: email, password: current),
+      );
+    } on FirebaseAuthException catch (e) {
+      if (e.code == 'wrong-password' || e.code == 'invalid-credential') {
+        throw const AuthFailure('현재 비밀번호가 맞지 않아요.');
+      }
+      rethrow;
+    }
+    await user.updatePassword(next);
+  }
 
   Future<void> signOut() => _auth.signOut();
 }
@@ -249,6 +298,10 @@ String authErrorMessage(Object e) {
         return '이미 가입된 이메일입니다.';
       case 'weak-password':
         return '비밀번호는 6자 이상이어야 합니다.';
+      case 'requires-recent-login':
+        return '보안을 위해 다시 로그인한 뒤 바꿔 주세요.';
+      case 'missing-email':
+        return '이메일을 입력해 주세요.';
       case 'too-many-requests':
         return '시도가 너무 많습니다. 잠시 후 다시 시도해 주세요.';
       case 'network-request-failed':

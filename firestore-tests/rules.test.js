@@ -304,3 +304,141 @@ describe('찜 · 행동 기록 · 설정', () => {
     await assertFails(setDoc(doc(db(SELLER), 'app_config', 'ai_recommendation_weights'), { weights: {} }));
   });
 });
+
+// ───────── 결제 방법 ─────────
+const card = (over = {}) =>
+  reservation({
+    paymentMethod: 'CARD',
+    paymentStatus: 'PAID',
+    cardLabel: '신한카드 ··1234',
+    paidAt: Timestamp.now(),
+    refundedAt: null,
+    ...over,
+  });
+const onSite = (over = {}) =>
+  reservation({ paymentMethod: 'ON_SITE', paymentStatus: 'UNPAID', cardLabel: null, paidAt: null, refundedAt: null, ...over });
+
+describe('결제 방법 (매장 결제 · 카드 미리 결제)', () => {
+  test('✅ 매장 결제 예약 · 카드 결제 예약 만들기', async () => {
+    await assertSucceeds(setDoc(doc(db(BUYER), 'reservations', 'pay1'), onSite()));
+    await assertSucceeds(setDoc(doc(db(BUYER), 'reservations', 'pay2'), card()));
+  });
+  test('⛔ 매장 결제인데 결제 완료로 만들기 · 카드 결제인데 결제 전 · 처음부터 환불 완료', async () => {
+    await assertFails(setDoc(doc(db(BUYER), 'reservations', 'pay3'), onSite({ paymentStatus: 'PAID' })));
+    await assertFails(setDoc(doc(db(BUYER), 'reservations', 'pay4'), card({ paymentStatus: 'UNPAID' })));
+    await assertFails(setDoc(doc(db(BUYER), 'reservations', 'pay5'), card({ paymentStatus: 'REFUNDED' })));
+    await assertFails(setDoc(doc(db(BUYER), 'reservations', 'pay6'), card({ cardLabel: null })));
+  });
+  test('✅ 카드 결제 · 상품 하자로 취소하면 환불 / ⛔ 단순 변심인데 환불', async () => {
+    await seed(async (f) => {
+      await setDoc(doc(f, 'reservations', 'c1'), card());
+      await setDoc(doc(f, 'reservations', 'c2'), card());
+    });
+    await assertSucceeds(
+      updateDoc(doc(db(BUYER), 'reservations', 'c1'), {
+        status: 'CANCELLED', cancelReason: 'PRODUCT_ISSUE', cancelledAt: Timestamp.now(),
+        paymentStatus: 'REFUNDED', refundedAt: Timestamp.now(),
+      }),
+    );
+    await assertFails(
+      updateDoc(doc(db(BUYER), 'reservations', 'c2'), {
+        status: 'CANCELLED', cancelReason: 'CUSTOMER_SIMPLE', cancelledAt: Timestamp.now(),
+        paymentStatus: 'REFUNDED', refundedAt: Timestamp.now(),
+      }),
+    );
+    // 단순 변심 취소는 결제 그대로면 됨
+    await assertSucceeds(
+      updateDoc(doc(db(BUYER), 'reservations', 'c2'), {
+        status: 'CANCELLED', cancelReason: 'CUSTOMER_SIMPLE', cancelledAt: Timestamp.now(),
+      }),
+    );
+  });
+  test('✅ 사장님: 매장 결제 받고 수령 확인 · 카드 결제 판매자 취소 환불', async () => {
+    await seed(async (f) => {
+      await setDoc(doc(f, 'reservations', 'o1'), onSite());
+      await setDoc(doc(f, 'reservations', 'c3'), card());
+    });
+    await assertSucceeds(
+      updateDoc(doc(db(SELLER), 'reservations', 'o1'), {
+        status: 'PICKED_UP', pickedUpAt: Timestamp.now(), paymentStatus: 'PAID', paidAt: Timestamp.now(),
+      }),
+    );
+    await assertSucceeds(
+      updateDoc(doc(db(SELLER), 'reservations', 'c3'), {
+        status: 'CANCELLED', cancelReason: 'SELLER', cancelledAt: Timestamp.now(),
+        paymentStatus: 'REFUNDED', refundedAt: Timestamp.now(),
+      }),
+    );
+  });
+  test('⛔ 손님이 매장 결제를 결제 완료로 · 예약 중 결제 상태 바꾸기 · 매장 결제를 환불', async () => {
+    await seed(async (f) => {
+      await setDoc(doc(f, 'reservations', 'o2'), onSite());
+    });
+    await assertFails(
+      updateDoc(doc(db(BUYER), 'reservations', 'o2'), { paymentStatus: 'PAID', paidAt: Timestamp.now() }),
+    );
+    await assertFails(
+      updateDoc(doc(db(SELLER), 'reservations', 'o2'), {
+        status: 'CANCELLED', cancelReason: 'SELLER', paymentStatus: 'REFUNDED', refundedAt: Timestamp.now(),
+      }),
+    );
+  });
+  test('✅ 결제 칸이 없던 예전 예약도 앱이 기본값을 채워 취소 가능', async () => {
+    await assertSucceeds(
+      updateDoc(doc(db(BUYER), 'reservations', 'r1'), {
+        status: 'CANCELLED', cancelReason: 'CUSTOMER_SIMPLE', cancelledAt: Timestamp.now(),
+        paymentStatus: 'UNPAID', paidAt: null, refundedAt: null,
+      }),
+    );
+  });
+  test('✅ 카드 5개까지 등록 · ⛔ 6개', async () => {
+    const cards = (n) => Array.from({ length: n }, (_, i) => ({ id: `c${i}`, company: '신한카드', last4: '1234' }));
+    await assertSucceeds(updateDoc(doc(db(BUYER), 'users', BUYER), { paymentCards: cards(5) }));
+    await assertFails(updateDoc(doc(db(BUYER), 'users', BUYER), { paymentCards: cards(6) }));
+  });
+});
+
+// ───────── 후기 ─────────
+const review = (over = {}) => ({
+  userId: BUYER,
+  nickname: '손님',
+  storeId: 'store-seller1',
+  productId: 'p1',
+  productName: '버터 크루아상',
+  rating: 5,
+  content: '맛있어요',
+  ...over,
+});
+
+describe('후기', () => {
+  beforeEach(async () => {
+    await seed(async (f) => {
+      await setDoc(doc(f, 'reservations', 'done1'), reservation({ status: 'PICKED_UP' }));
+      await setDoc(doc(f, 'reservations', 'done2'), reservation({ userId: OTHER_BUYER, status: 'PICKED_UP' }));
+    });
+  });
+  test('✅ 받아 간 내 예약에 후기 · 로그인 없이 후기 보기', async () => {
+    await assertSucceeds(setDoc(doc(db(BUYER), 'reviews', 'done1'), review()));
+    await assertSucceeds(getDoc(doc(db(null), 'reviews', 'done1')));
+  });
+  test('⛔ 아직 안 받은 예약 · 남의 예약 · 없는 예약에 후기', async () => {
+    await assertFails(setDoc(doc(db(BUYER), 'reviews', 'r1'), review()));
+    await assertFails(setDoc(doc(db(BUYER), 'reviews', 'done2'), review()));
+    await assertFails(setDoc(doc(db(BUYER), 'reviews', 'nope'), review()));
+  });
+  test('⛔ 별점 0·6·소수 · 300자 넘는 내용 · 다른 매장으로 적기', async () => {
+    await assertFails(setDoc(doc(db(BUYER), 'reviews', 'done1'), review({ rating: 0 })));
+    await assertFails(setDoc(doc(db(BUYER), 'reviews', 'done1'), review({ rating: 6 })));
+    await assertFails(setDoc(doc(db(BUYER), 'reviews', 'done1'), review({ rating: 4.5 })));
+    await assertFails(setDoc(doc(db(BUYER), 'reviews', 'done1'), review({ content: 'a'.repeat(301) })));
+    await assertFails(setDoc(doc(db(BUYER), 'reviews', 'done1'), review({ storeId: 's1' })));
+  });
+  test('✅ 내 후기 고치기·지우기 · ⛔ 남이 고치기·지우기 · 매장 바꾸기', async () => {
+    await seed((f) => setDoc(doc(f, 'reviews', 'done1'), review()));
+    await assertSucceeds(updateDoc(doc(db(BUYER), 'reviews', 'done1'), { rating: 4, content: '괜찮아요' }));
+    await assertFails(updateDoc(doc(db(BUYER), 'reviews', 'done1'), { storeId: 's1' }));
+    await assertFails(updateDoc(doc(db(SELLER), 'reviews', 'done1'), { rating: 1 }));
+    await assertFails(deleteDoc(doc(db(SELLER), 'reviews', 'done1')));
+    await assertSucceeds(deleteDoc(doc(db(BUYER), 'reviews', 'done1')));
+  });
+});

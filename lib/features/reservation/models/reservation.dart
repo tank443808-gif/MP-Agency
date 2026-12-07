@@ -1,4 +1,5 @@
 import 'package:mp_agency/core/data/app_data.dart';
+import 'package:mp_agency/core/utils/formatters.dart';
 import 'package:mp_agency/features/product/models/product.dart';
 
 /// 예약 상태 (기획서: 판매중 → 예약됨 → 수령완료)
@@ -47,6 +48,34 @@ enum CancelReason {
       CancelReason.values.where((r) => r.code == code).firstOrNull;
 }
 
+/// 결제 방법: 매장에서 결제 / 카드로 미리 결제
+enum PaymentMethod {
+  onSite('ON_SITE', '매장에서 결제'),
+  card('CARD', '카드로 미리 결제');
+
+  const PaymentMethod(this.code, this.label);
+  final String code;
+  final String label;
+
+  /// 예전 예약(결제 방법 없음)은 매장 결제로 봄
+  static PaymentMethod fromCode(String? code) => PaymentMethod.values
+      .firstWhere((m) => m.code == code, orElse: () => PaymentMethod.onSite);
+}
+
+/// 결제 상태
+enum PaymentStatus {
+  unpaid('UNPAID', '결제 전'),
+  paid('PAID', '결제 완료'),
+  refunded('REFUNDED', '환불 완료');
+
+  const PaymentStatus(this.code, this.label);
+  final String code;
+  final String label;
+
+  static PaymentStatus fromCode(String? code) => PaymentStatus.values
+      .firstWhere((s) => s.code == code, orElse: () => PaymentStatus.unpaid);
+}
+
 /// 예약 정보 (데이터 테이블 기술서 reservations + reservation_items 기준)
 ///
 /// 예약 당시 가격을 따로 저장해서, 나중에 상품 가격이 바뀌어도
@@ -68,6 +97,11 @@ class Reservation {
     this.expiredAt,
     this.cancelReason,
     this.pickupReminded = false,
+    this.paymentMethod = PaymentMethod.onSite,
+    this.paymentStatus = PaymentStatus.unpaid,
+    this.cardLabel,
+    this.paidAt,
+    this.refundedAt,
   });
 
   final String id;
@@ -100,8 +134,35 @@ class Reservation {
   /// 픽업 마감 전 알림을 보냈는지
   final bool pickupReminded;
 
-  /// 환불 금액 (취소·만료가 아니면 0)
-  int get refundAmount => (cancelReason?.fullRefund ?? false) ? totalPrice : 0;
+  /// 결제 방법 (매장에서 결제 / 카드로 미리 결제)
+  final PaymentMethod paymentMethod;
+  final PaymentStatus paymentStatus;
+
+  /// 미리 결제한 카드 (예: 신한카드 ··1234)
+  final String? cardLabel;
+  final DateTime? paidAt;
+  final DateTime? refundedAt;
+
+  bool get prepaid => paymentMethod == PaymentMethod.card;
+
+  /// 환불 금액 (환불 완료가 아니면 0)
+  int get refundAmount =>
+      paymentStatus == PaymentStatus.refunded ? totalPrice : 0;
+
+  /// [reason]으로 취소하면 돌려받는 금액
+  int refundFor(CancelReason reason) =>
+      paymentStatus == PaymentStatus.paid && reason.fullRefund ? totalPrice : 0;
+
+  /// 취소·노쇼 때 돈 안내 문구
+  String refundText(CancelReason reason) {
+    if (!prepaid) return '결제 전이라 낼 돈 없음';
+    return reason.fullRefund ? '${formatWon(totalPrice)} 전액 환불' : '환불 불가';
+  }
+
+  /// 결제 방법 한 줄 (예: "카드로 미리 결제 · 신한카드 ··1234")
+  String get paymentLabel => prepaid && cardLabel != null
+      ? '${paymentMethod.label} · $cardLabel'
+      : paymentMethod.label;
 
   int get totalOriginalPrice => unitOriginalPrice * quantity;
 
@@ -126,6 +187,9 @@ class Reservation {
     DateTime? expiredAt,
     CancelReason? cancelReason,
     bool? pickupReminded,
+    PaymentStatus? paymentStatus,
+    DateTime? paidAt,
+    DateTime? refundedAt,
   }) => Reservation(
     id: id,
     reservationNumber: reservationNumber,
@@ -142,6 +206,11 @@ class Reservation {
     expiredAt: expiredAt ?? this.expiredAt,
     cancelReason: cancelReason ?? this.cancelReason,
     pickupReminded: pickupReminded ?? this.pickupReminded,
+    paymentMethod: paymentMethod,
+    paymentStatus: paymentStatus ?? this.paymentStatus,
+    cardLabel: cardLabel,
+    paidAt: paidAt ?? this.paidAt,
+    refundedAt: refundedAt ?? this.refundedAt,
   );
 
   // ───────── Firestore 변환 (reservations 컬렉션) ─────────
@@ -177,6 +246,11 @@ class Reservation {
       expiredAt: AppData.date(d['expiredAt']),
       cancelReason: CancelReason.fromCode(d['cancelReason'] as String?),
       pickupReminded: d['pickupReminded'] as bool? ?? false,
+      paymentMethod: PaymentMethod.fromCode(d['paymentMethod'] as String?),
+      paymentStatus: PaymentStatus.fromCode(d['paymentStatus'] as String?),
+      cardLabel: d['cardLabel'] as String?,
+      paidAt: AppData.date(d['paidAt']),
+      refundedAt: AppData.date(d['refundedAt']),
     );
   }
 
@@ -199,5 +273,10 @@ class Reservation {
     'expiredAt': AppData.ts(expiredAt),
     'cancelReason': cancelReason?.code,
     'pickupReminded': pickupReminded,
+    'paymentMethod': paymentMethod.code,
+    'paymentStatus': paymentStatus.code,
+    'cardLabel': cardLabel,
+    'paidAt': AppData.ts(paidAt),
+    'refundedAt': AppData.ts(refundedAt),
   };
 }

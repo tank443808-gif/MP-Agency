@@ -9,6 +9,7 @@ import 'package:mp_agency/features/reservation/models/reservation.dart';
 import 'package:mp_agency/features/reservation/screens/pickup_complete_screen.dart';
 import 'package:mp_agency/features/reservation/services/reservation_service.dart';
 import 'package:mp_agency/features/reservation/widgets/reservation_ticket_card.dart';
+import 'package:mp_agency/features/review/widgets/my_review_panel.dart';
 
 /// 예약 상세: 픽업 번호 카드 · 픽업 안내 · 예약 취소
 class ReservationDetailScreen extends StatefulWidget {
@@ -76,7 +77,7 @@ class _ReservationDetailScreenState extends State<ReservationDetailScreen> {
           content: Text(
             updated.refundAmount > 0
                 ? '예약을 취소했어요. ${formatWon(updated.refundAmount)} 환불돼요.'
-                : '예약을 취소했어요. (${reason.refundLabel})',
+                : '예약을 취소했어요. (${updated.refundText(reason)})',
           ),
         ),
       );
@@ -111,6 +112,8 @@ class _ReservationDetailScreenState extends State<ReservationDetailScreen> {
           ReservationTicketCard(reservation: _r),
           const SizedBox(height: 20),
           if (status.isActive) PickupChecklist(reservation: _r),
+          if (status == ReservationStatus.pickedUp)
+            MyReviewPanel(reservation: _r),
         ],
       ),
       bottomNavigationBar: status.isActive
@@ -210,7 +213,7 @@ class _CancelDialogState extends State<_CancelDialog> {
   @override
   Widget build(BuildContext context) {
     final r = widget.reservation;
-    final refund = _reason.fullRefund ? r.totalPrice : 0;
+    final refund = r.refundFor(_reason);
     return AlertDialog(
       backgroundColor: AppColors.cream,
       scrollable: true,
@@ -241,7 +244,7 @@ class _CancelDialogState extends State<_CancelDialog> {
                     dense: true,
                     activeColor: AppColors.orange,
                     title: Text(reason.label),
-                    subtitle: Text(reason.refundLabel),
+                    subtitle: Text(r.refundText(reason)),
                   ),
               ],
             ),
@@ -254,18 +257,24 @@ class _CancelDialogState extends State<_CancelDialog> {
               borderRadius: BorderRadius.circular(12),
             ),
             child: Text(
-              '환불 예정 금액 ${formatWon(refund)}',
+              r.prepaid
+                  ? '환불 예정 금액 ${formatWon(refund)}'
+                  : '매장 결제 전이라 취소해도 낼 돈이 없어요',
               style: AppFonts.display(
                 size: 15,
-                color: refund > 0 ? AppColors.deepGreen : AppColors.urgent,
+                color: !r.prepaid || refund > 0
+                    ? AppColors.deepGreen
+                    : AppColors.urgent,
               ),
             ),
           ),
           const SizedBox(height: 6),
-          const Text(
-            '판매자 사정·시스템 오류·상품 하자는 전액 환불, 단순 변심과 노쇼는 환불이 어려워요. '
-            '(지금은 테스트 결제라 실제로 나간 돈은 없어요)',
-            style: TextStyle(fontSize: 12, color: AppColors.subText),
+          Text(
+            r.prepaid
+                ? '카드로 미리 결제한 예약은 판매자 사정·시스템 오류·상품 하자일 때 전액 환불하고, '
+                      '단순 변심과 노쇼는 환불되지 않아요. (시연용 결제라 실제로 나간 돈은 없어요)'
+                : '미리 취소하면 다른 사람이 구할 수 있어요. 취소하지 않고 픽업을 놓치면 노쇼로 기록돼요.',
+            style: const TextStyle(fontSize: 12, color: AppColors.subText),
           ),
         ],
       ),

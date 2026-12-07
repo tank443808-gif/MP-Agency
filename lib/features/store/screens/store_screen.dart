@@ -11,6 +11,7 @@ import 'package:mp_agency/features/product/models/product.dart';
 import 'package:mp_agency/features/product/screens/product_detail_screen.dart';
 import 'package:mp_agency/features/product/services/product_service.dart';
 import 'package:mp_agency/features/product/widgets/product_card.dart';
+import 'package:mp_agency/features/review/widgets/store_reviews_section.dart';
 import 'package:mp_agency/features/store/models/store.dart';
 import 'package:mp_agency/features/store/services/store_service.dart';
 
@@ -131,6 +132,8 @@ class _StoreScreenState extends State<StoreScreen> {
                       ),
                     ),
                   ),
+              const SizedBox(height: 24),
+              StoreReviewsSection(storeId: store.id),
             ],
           );
         },
@@ -274,6 +277,7 @@ class _StoreHeader extends StatelessWidget {
                 _OpenBadge(isOpen: store.isOpen),
                 const SizedBox(height: 6),
                 Text(store.name, style: AppFonts.display(size: 22)),
+                StoreRatingBadge(storeId: store.id),
                 const SizedBox(height: 2),
                 Text(
                   [

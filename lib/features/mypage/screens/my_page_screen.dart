@@ -9,6 +9,8 @@ import 'package:mp_agency/features/mypage/models/damukeum_stats.dart';
 import 'package:mp_agency/features/mypage/screens/profile_screen.dart';
 import 'package:mp_agency/features/mypage/services/profile_service.dart';
 import 'package:mp_agency/features/notification/screens/notification_settings_screen.dart';
+import 'package:mp_agency/features/payment/screens/payment_methods_screen.dart';
+import 'package:mp_agency/features/reservation/models/no_show_policy.dart';
 import 'package:mp_agency/features/reservation/models/reservation.dart';
 import 'package:mp_agency/features/reservation/services/reservation_service.dart';
 import 'package:mp_agency/features/product/widgets/product_image.dart';
@@ -36,6 +38,8 @@ class MyPageScreen extends StatelessWidget {
         builder: (context, snap) {
           final now = DateTime.now();
           final stats = DamukeumStats.from(snap.data ?? const [], now);
+          final noShow = NoShowPolicy.of(snap.data ?? const [], now);
+          final noShowText = noShow.message(now);
           final history = (snap.data ?? const <Reservation>[])
               .where((r) => r.displayStatus(now) == ReservationStatus.pickedUp)
               .toList();
@@ -78,6 +82,10 @@ class MyPageScreen extends StatelessWidget {
                   ),
                 ],
               ),
+              if (noShowText != null) ...[
+                const SizedBox(height: 12),
+                _NoShowNotice(text: noShowText, strong: noShow.blocked),
+              ],
               const SizedBox(height: 20),
               _GradeLadder(current: stats.grade),
               const SizedBox(height: 20),
@@ -100,6 +108,15 @@ class MyPageScreen extends StatelessWidget {
                 onTap: () => Navigator.of(context).push(
                   MaterialPageRoute(
                     builder: (_) => FavoriteListScreen(userId: user.uid),
+                  ),
+                ),
+              ),
+              _MenuTile(
+                icon: Icons.credit_card_rounded,
+                label: '결제수단 관리',
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => const PaymentMethodsScreen(),
                   ),
                 ),
               ),
@@ -417,6 +434,49 @@ class _MenuTile extends StatelessWidget {
       title: Text(label, style: const TextStyle(fontWeight: FontWeight.w700)),
       trailing: const Icon(Icons.chevron_right, color: AppColors.subText),
       onTap: onTap,
+    );
+  }
+}
+
+/// 노쇼 안내 (최근 30일 노쇼 횟수 · 예약 제한)
+class _NoShowNotice extends StatelessWidget {
+  const _NoShowNotice({required this.text, required this.strong});
+
+  final String text;
+
+  /// 예약이 제한된 상태
+  final bool strong;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: strong ? AppColors.peach : AppColors.muted,
+        borderRadius: BorderRadius.circular(AppRadius.card),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            strong ? Icons.block_rounded : Icons.schedule_rounded,
+            size: 18,
+            color: strong ? AppColors.urgent : AppColors.subText,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              text,
+              style: TextStyle(
+                fontSize: 13,
+                height: 1.4,
+                fontWeight: FontWeight.w700,
+                color: strong ? AppColors.urgent : AppColors.text,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

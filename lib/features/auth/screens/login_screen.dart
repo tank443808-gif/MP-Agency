@@ -4,6 +4,7 @@ import 'package:mp_agency/features/auth/models/app_user.dart';
 import 'package:mp_agency/features/auth/services/auth_service.dart';
 import 'package:mp_agency/core/theme/app_theme.dart';
 import 'package:mp_agency/features/auth/screens/auth_gate.dart';
+import 'package:mp_agency/features/auth/screens/find_password_screen.dart';
 import 'package:mp_agency/features/auth/screens/signup_screen.dart';
 import 'package:mp_agency/core/widgets/brand_header.dart';
 import 'package:mp_agency/features/auth/widgets/role_selector.dart';
@@ -49,19 +50,12 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
-  Future<void> _resetPassword() async {
-    final email = _emailCtrl.text.trim();
-    if (!emailRegex.hasMatch(email)) {
-      showSnack(context, '비밀번호를 찾을 이메일을 먼저 입력해 주세요.');
-      return;
-    }
-    try {
-      await AuthService.instance.sendPasswordReset(email);
-      if (mounted) showSnack(context, '비밀번호 재설정 메일을 보냈습니다.');
-    } catch (e) {
-      if (mounted) showSnack(context, authErrorMessage(e));
-    }
-  }
+  /// 비밀번호 찾기 화면 (적어 둔 이메일을 넘겨줌)
+  void _findPassword() => Navigator.of(context).push(
+    MaterialPageRoute(
+      builder: (_) => FindPasswordScreen(initialEmail: _emailCtrl.text.trim()),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -126,7 +120,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     Align(
                       alignment: Alignment.centerRight,
                       child: TextButton(
-                        onPressed: _loading ? null : _resetPassword,
+                        onPressed: _loading ? null : _findPassword,
                         child: const Text(
                           '비밀번호를 잊으셨나요?',
                           style: TextStyle(color: AppColors.subText),

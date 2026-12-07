@@ -8,6 +8,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:mp_agency/features/auth/screens/find_password_screen.dart';
+import 'package:mp_agency/features/mypage/screens/change_password_screen.dart';
+import 'package:mp_agency/features/payment/screens/checkout_screen.dart';
+import 'package:mp_agency/features/payment/screens/payment_methods_screen.dart';
 import 'package:mp_agency/core/theme/app_theme.dart';
 import 'package:mp_agency/features/auth/models/app_user.dart';
 import 'package:mp_agency/features/auth/screens/login_screen.dart';
@@ -177,6 +181,18 @@ void main() {
     '수령 완료': () => PickupCompleteScreen(reservation: pickedUp),
     '취소된 예약 상세 (환불 표시)': () => ReservationDetailScreen(reservation: cancelled),
     '프로필·설정': () => const ProfileScreen(),
+    '비밀번호 변경': () => const ChangePasswordScreen(
+      email: 'someone.with.a.long.email@example.com',
+    ),
+    '비밀번호 찾기': () =>
+        const FindPasswordScreen(initialEmail: 'someone@example.com'),
+    '주문·결제': () => CheckoutScreen(
+      userId: _buyer.uid,
+      product: longNameProduct(),
+      quantity: 3,
+      warning: '최근 30일 동안 픽업을 2번 놓쳤어요. 3번이 되면 7일 동안 예약할 수 없어요.',
+    ),
+    '결제수단 관리': () => const PaymentMethodsScreen(),
     '알림 설정': () => const NotificationSettingsScreen(),
     '판매자 대시보드': () =>
         SellerDashboardScreen(user: _seller, store: store(), onGoTab: (_) {}),

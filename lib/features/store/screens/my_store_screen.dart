@@ -6,6 +6,7 @@ import 'package:mp_agency/features/auth/screens/auth_gate.dart';
 import 'package:mp_agency/features/mypage/screens/profile_screen.dart';
 import 'package:mp_agency/features/product/models/product.dart';
 import 'package:mp_agency/features/product/services/product_service.dart';
+import 'package:mp_agency/features/review/widgets/store_reviews_section.dart';
 import 'package:mp_agency/features/store/models/store.dart';
 import 'package:mp_agency/features/store/screens/store_location_screen.dart';
 import 'package:mp_agency/features/store/services/store_service.dart';
@@ -287,6 +288,9 @@ class MyStoreScreen extends StatelessWidget {
                   style: TextStyle(fontSize: 13, height: 1.5),
                 ),
               ),
+              const SizedBox(height: 20),
+              // 손님이 남긴 후기 (사장님도 확인)
+              StoreReviewsSection(storeId: s.id),
               const SizedBox(height: 12),
               OutlinedButton.icon(
                 onPressed: () => Navigator.of(context).push(

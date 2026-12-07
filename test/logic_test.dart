@@ -75,24 +75,29 @@ void main() {
       expect(ProductService.instance.findById(p.id)!.stockQuantity, 3);
     });
 
-    test('상품 하자 취소는 전액 환불', () async {
+    test('카드로 미리 결제 · 상품 하자 취소는 전액 환불', () async {
       final r = await ReservationService.instance.reserve(
         userId: 'u-issue',
         product: _newProduct(),
         quantity: 2,
+        paymentMethod: PaymentMethod.card,
+        cardLabel: '신한카드 ··1234',
       );
       final c = await ReservationService.instance.cancel(
         r.id,
         reason: CancelReason.productIssue,
       );
       expect(c.refundAmount, 3000);
+      expect(c.paymentStatus, PaymentStatus.refunded);
     });
 
-    test('판매자 취소는 전액 환불 + 손님에게 알림', () async {
+    test('카드 결제 · 판매자 취소는 전액 환불 + 손님에게 알림', () async {
       final r = await ReservationService.instance.reserve(
         userId: 'u-seller-cancel',
         product: _newProduct(),
         quantity: 1,
+        paymentMethod: PaymentMethod.card,
+        cardLabel: '신한카드 ··1234',
       );
       final c = await ReservationService.instance.cancelBySeller(r.id);
       expect(c.cancelReason, CancelReason.seller);
