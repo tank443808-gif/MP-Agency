@@ -348,7 +348,7 @@ class ProductService {
   void _validate(int original, int discount, int stock) {
     if (original <= 0) throw const StockException('정가를 입력해 주세요.');
     if (discount < 0 || discount >= original) {
-      throw const StockException('할인가는 정가보다 낮아야 해요.');
+      throw const StockException('판매금액은 정가보다 낮아야 해요.');
     }
     if (stock < 0) throw const StockException('수량은 0개 이상이어야 해요.');
   }

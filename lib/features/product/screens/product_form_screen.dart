@@ -330,7 +330,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const _Label('할인가'),
+                      const _Label('판매금액'),
                       _NumberField(
                         controller: _discount,
                         suffix: '원',
